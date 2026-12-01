@@ -2059,6 +2059,7 @@ app.get('/know-your-rights', (req, res) => res.sendFile(path.join(__dirname, 'kn
 app.get('/civil-defense', (req, res) => res.sendFile(path.join(__dirname, 'civil-defense.html')));
 app.get('/welcome', (req, res) => res.sendFile(path.join(__dirname, 'welcome.html')));
 app.get('/privacy', (req, res) => res.sendFile(path.join(__dirname, 'privacy.html')));
+app.get('/symbiote', (req, res) => res.sendFile(path.join(__dirname, 'symbiote.html')));
 app.get('/suggestions', (req, res) => res.sendFile(path.join(__dirname, 'suggestions.html')));
 app.get('/bug-report', (req, res) => res.sendFile(path.join(__dirname, 'bug-report.html')));
 app.get('/chat', (req, res) => res.sendFile(path.join(__dirname, 'chat.html')));

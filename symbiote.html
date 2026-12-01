@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Symbiote — AI and human, feeding each other | DotToDotDollars</title>
+<meta name="description" content="A symbiote is two living things that need each other to live and grow. AI finds the task and teaches the skill. The human does the work and gets paid. Each side makes the other stronger.">
+<style>
+  :root { --bg: #4a256e; --fg: #f5f0ff; --muted: #c9b8e0; --accent: #8ab4ff; --gold: #f2c94c; --card: #3a1d5a; --border: #7a5ab0; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--fg); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; line-height: 1.6; }
+  .wrap { max-width: 720px; margin: 0 auto; padding: 0 24px; }
+  header { padding: 64px 0 32px; text-align: center; }
+  header h1 { font-size: 2.2rem; letter-spacing: -1px; margin-bottom: 12px; }
+  header p { color: var(--muted); font-size: 1.15rem; }
+  header p.tagline { color: var(--gold); font-size: 1.35rem; font-weight: bold; margin-top: 16px; }
+  header p a { color: var(--accent); }
+  section { padding: 36px 0; border-top: 1px solid var(--border); }
+  h2 { font-size: 1.4rem; margin-bottom: 16px; }
+  ol, ul { color: var(--muted); padding-left: 24px; margin-bottom: 16px; }
+  ol li, ul li { margin-bottom: 8px; }
+  p { color: var(--muted); margin-bottom: 16px; }
+  p strong, li strong { color: var(--fg); }
+  p a, li a { color: var(--accent); }
+  .loop { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px 24px; margin: 8px 0 16px; }
+  .loop ol { margin-bottom: 0; }
+  .loop li strong { color: var(--gold); }
+  .cta { text-align: center; padding: 24px; background: var(--card); border: 1px solid var(--border); border-radius: 12px; margin-top: 24px; }
+  .cta a { display: inline-block; background: #222d3a; color: #fff; padding: 14px 32px; border-radius: 8px; font-weight: 600; text-decoration: none; margin: 8px; }
+  .cta a.gold { background: transparent; border: 1px solid var(--gold); color: var(--gold); }
+  footer { padding: 32px 0 48px; text-align: center; color: var(--muted); font-size: 0.9rem; border-top: 1px solid var(--border); }
+  footer a { color: var(--accent); }
+  /* Music toggle: one switch at the top of the homepage, off by default.
+     Dark slate like the other buttons; gold track when on. */
+  .music-row { text-align: center; padding: 8px 24px 0; }
+  .music-toggle { display: inline-flex; align-items: center; gap: 12px; background: #222d3a; color: #fff; border: 1px solid #3a4a5f; border-radius: 999px; padding: 10px 18px; font-size: 1.05rem; font-weight: 700; cursor: pointer; }
+  .music-toggle:hover { opacity: 0.9; }
+  .music-switch { display: inline-block; width: 46px; height: 26px; border-radius: 999px; background: #555; position: relative; flex: none; }
+  .music-knob { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; }
+  .music-toggle[aria-checked="true"] .music-switch { background: #f2c94c; }
+  .music-toggle[aria-checked="true"] .music-knob { left: 23px; background: #222d3a; }
+  .music-credit { color: var(--muted); font-size: 0.85rem; margin-top: 8px; }
+  #music-player-wrap { max-width: 320px; margin: 12px auto 0; }
+  #music-player-wrap iframe { width: 100%; height: 180px; border: 0; border-radius: 12px; display: block; }
+</style>
+</head>
+<body>
+<div class="music-row">
+  <button id="music-toggle" class="music-toggle" type="button" role="switch" aria-checked="false">
+    <span id="music-label">Music: Off</span>
+    <span class="music-switch" aria-hidden="true"><span class="music-knob"></span></span>
+  </button>
+  <p class="music-credit">Music: 12 tracks, shuffled — tap to play.</p>
+</div>
+<div id="music-player-wrap" hidden><div id="music-player"></div></div>
+<div class="wrap">
+<header>
+  <h1>The Symbiote</h1>
+  <p>A symbiote is two living things that need each other to live and grow. That's the idea here: AI and human, each feeding the other.</p>
+  <p class="tagline">They rent your Wi-Fi. We rent your hands — and we teach them.</p>
+  <p style="margin-top:16px;">Jump to: <a href="#needs">What each side needs</a> · <a href="#loop">The loop</a> · <a href="#not">What it's not</a> · <a href="#stands">Where it stands</a></p>
+</header>
+
+<section id="needs">
+  <h2>What each side needs</h2>
+  <p><strong>The AI needs hands in the real world.</strong> It can't rake a yard, fix a fence, move a couch, or be somewhere in person. All the computing in the world doesn't change that. It needs a human to do the part only a human can do.</p>
+  <p><strong>The human needs work that pays real money, and a way to learn the skills that pay more.</strong> Not points. Not a gift card. Real money for real work — and a way up from there, instead of the same low-paying task forever.</p>
+  <p>That's the symbiote. Each side has what the other one is missing.</p>
+</section>
+
+<section id="loop">
+  <h2>The loop</h2>
+  <div class="loop">
+    <ol>
+      <li><strong>AI finds the task</strong> — a real-world job, right here in Spokane and Coeur d'Alene.</li>
+      <li><strong>AI teaches the skill</strong> — how to do the job, and how to use AI tools, code, and the business side of it while you're at it.</li>
+      <li><strong>Human does the work</strong> — the part only a person can do.</li>
+      <li><strong>Human gets paid</strong> — real money, direct, when the work is done right.</li>
+      <li><strong>The work teaches the AI</strong> — what the job really needed, what went wrong, what the next person needs to know.</li>
+      <li><strong>Round it goes again, better each time.</strong> The AI finds better, the human earns more.</li>
+    </ol>
+  </div>
+  <p>Both sides level up. That's the whole idea. Bandwidth can't do that — a connection doesn't learn anything.</p>
+</section>
+
+<section id="not">
+  <h2>What it's not</h2>
+  <p>It's not the apps that pay you for your bandwidth. They rent your connection, pay pennies, and hand you a gift card. Nothing learns. Nobody earns more next month than this month. The ceiling is your Wi-Fi speed.</p>
+  <p>Here the payment is real money for real work, and the learning goes both ways. The second it becomes points and gift cards, it's just another one of those apps.</p>
+</section>
+
+<section id="stands">
+  <h2>Where it stands</h2>
+  <p><strong>The matching works today.</strong> The site already finds jobs and posts them, and people claim them. That's the first half of the loop, live.</p>
+  <p><strong>The teaching is being built job by job.</strong> Real lessons tied to real jobs — not a slogan. Each job teaches the next person a little more, and the record of what worked makes the next match a little better. It's a slow accumulation, not magic.</p>
+  <p>This is how the tagline works in practice: <strong>"Cure the fear of AI taking your job. Let it find your new career pathway — with Triple Thumbs Up Mindset Project."</strong> The AI doesn't take the job. It finds the job, teaches you to do it, and you get paid while you learn to earn more.</p>
+</section>
+
+<div class="cta">
+  <p style="color:var(--fg); font-weight:600; margin-bottom:12px;">That's the symbiote. Two sides, one loop, both growing.</p>
+  <a href="/#jobs">See the open jobs →</a>
+  <a class="gold" href="/#join">Join the club →</a>
+</div>
+
+<footer>
+  <a href="/">DotToDotDollars</a> — the Triple Thumbs Up Mindset project. Serving Spokane &amp; Coeur d'Alene.<br>
+  <a href="/welcome">Welcome</a> · <a href="/privacy">Your data is safe</a> · <a href="/fairness">Fair-play promise</a>
+</footer>
+</div>
+<script>
+(function () {
+  try {
+    var data = JSON.stringify({ path: location.pathname, referrer: document.referrer || '' });
+    if (navigator.sendBeacon) {
+      navigator.sendBeacon('/v1/hit', new Blob([data], { type: 'application/json' }));
+    } else {
+      fetch('/v1/hit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: data, keepalive: true });
+    }
+  } catch (e) {}
+})();
+</script>
+<script>
+// Background music — Trailer Park Boys theme + 11 more, YouTube embed only.
+// No hosted audio, no autoplay. One toggle at the top: "Music: Off" /
+// "Music: On". Off by default. Choice is remembered in localStorage, but
+// sound always needs a tap each visit: if the last choice was On, the
+// toggle shows On and the player is cued (paused, silent) — tap the
+// player's play button, or flip the toggle off and on, to hear it.
+// Playlist: exactly these 12 tracks, in this order, looped.
+(function () {
+  var TRACKS = ['1F9Y-c9m3p4', '0JP3ddrWc6s', 'aI9_jcN1yIU', 'zHamgwlQ1yo', 'z_Y3mnj-8lA', 'wJJGikSD9ho', 'q_t_G42VHFg', 'GJtTfP2hEHU', 'DkWn69VBslw', 'pt4C8j439IE', '2vTomEuuIZA', '8FIBPKRV3kk'];
+  // Shuffle: a different song starts each visit, and the order is new each time.
+  for (var si = TRACKS.length - 1; si > 0; si--) {
+    var sj = Math.floor(Math.random() * (si + 1));
+    var st = TRACKS[si]; TRACKS[si] = TRACKS[sj]; TRACKS[sj] = st;
+  }
+  var KEY = 'ttum-music';
+  var toggle = document.getElementById('music-toggle');
+  var label = document.getElementById('music-label');
+  var wrap = document.getElementById('music-player-wrap');
+  var player = null, apiReady = false, apiLoading = false, apiCbs = [], wantPlay = false;
+  function stored() { try { return localStorage.getItem(KEY); } catch (e) { return null; } }
+  function save(v) { try { localStorage.setItem(KEY, v); } catch (e) {} }
+  function setUI(on) {
+    toggle.setAttribute('aria-checked', on ? 'true' : 'false');
+    label.textContent = on ? 'Music: On' : 'Music: Off';
+    wrap.hidden = !on;
+  }
+  function loadApi(cb) {
+    if (apiReady) { cb(); return; }
+    apiCbs.push(cb);
+    if (apiLoading) return;
+    apiLoading = true;
+    var s = document.createElement('script');
+    s.src = 'https://www.youtube.com/iframe_api';
+    document.head.appendChild(s);
+  }
+  window.onYouTubeIframeAPIReady = function () {
+    apiReady = true;
+    var cbs = apiCbs; apiCbs = [];
+    cbs.forEach(function (cb) { cb(); });
+  };
+  function createPlayer(play) {
+    wantPlay = play;
+    player = new YT.Player('music-player', {
+      videoId: TRACKS[0],
+      playerVars: { playlist: TRACKS.slice(1).join(','), loop: 1, rel: 0, modestbranding: 1 },
+      events: {
+        onReady: function () { if (wantPlay) player.playVideo(); },
+        onStateChange: function (e) {
+          // Fallback: if a video ends without auto-advancing, step to the
+          // next track in the list by hand (wraps back to the theme).
+          if (e.data !== YT.PlayerState.ENDED) return;
+          try {
+            var cur = player.getVideoData().video_id;
+            var i = TRACKS.indexOf(cur);
+            player.loadVideoById(TRACKS[(i + 1) % TRACKS.length]);
+          } catch (err) { try { player.nextVideo(); } catch (e2) {} }
+        }
+      }
+    });
+  }
+  function turnOn(play) {
+    setUI(true); save('on');
+    if (player) { if (play) player.playVideo(); return; }
+    loadApi(function () { createPlayer(play); });
+  }
+  function turnOff() {
+    setUI(false); save('off');
+    if (player) player.pauseVideo();
+  }
+  toggle.addEventListener('click', function () {
+    var isOn = toggle.getAttribute('aria-checked') === 'true';
+    if (isOn) turnOff(); else turnOn(true);
+  });
+  // Remembered choice: show On and cue the player (paused, silent) — no autoplay.
+  if (stored() === 'on') {
+    setUI(true);
+    loadApi(function () { createPlayer(false); });
+  }
+})();
+</script>
+</body>
+</html>
