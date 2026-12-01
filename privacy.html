@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Your data is safe — privacy in plain words | DotToDotDollars</title>
+<meta name="description" content="What this site collects, what it's used for, and what never happens to it. Your contact stays private, nothing is sold, and no passwords or payment details are ever recorded.">
+<style>
+  :root { --bg: #4a256e; --fg: #f5f0ff; --muted: #c9b8e0; --accent: #8ab4ff; --gold: #f2c94c; --card: #3a1d5a; --border: #7a5ab0; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--fg); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; line-height: 1.6; }
+  .wrap { max-width: 720px; margin: 0 auto; padding: 0 24px; }
+  header { padding: 64px 0 32px; text-align: center; }
+  header h1 { font-size: 2.2rem; letter-spacing: -1px; margin-bottom: 12px; }
+  header p { color: var(--muted); font-size: 1.15rem; }
+  header p a { color: var(--accent); }
+  section { padding: 36px 0; border-top: 1px solid var(--border); }
+  h2 { font-size: 1.4rem; margin-bottom: 16px; }
+  ul { color: var(--muted); padding-left: 24px; margin-bottom: 16px; }
+  ul li { margin-bottom: 8px; }
+  p { color: var(--muted); margin-bottom: 16px; }
+  p strong, li strong { color: var(--fg); }
+  p a, li a { color: var(--accent); }
+  .cta { text-align: center; padding: 24px; background: var(--card); border: 1px solid var(--border); border-radius: 12px; margin-top: 24px; }
+  .cta a { display: inline-block; background: #222d3a; color: #fff; padding: 14px 32px; border-radius: 8px; font-weight: 600; text-decoration: none; margin: 8px; }
+  .cta a.gold { background: transparent; border: 1px solid var(--gold); color: var(--gold); }
+  footer { padding: 32px 0 48px; text-align: center; color: var(--muted); font-size: 0.9rem; border-top: 1px solid var(--border); }
+  footer a { color: var(--accent); }
+  /* Music toggle: one switch at the top of the homepage, off by default.
+     Dark slate like the other buttons; gold track when on. */
+  .music-row { text-align: center; padding: 8px 24px 0; }
+  .music-toggle { display: inline-flex; align-items: center; gap: 12px; background: #222d3a; color: #fff; border: 1px solid #3a4a5f; border-radius: 999px; padding: 10px 18px; font-size: 1.05rem; font-weight: 700; cursor: pointer; }
+  .music-toggle:hover { opacity: 0.9; }
+  .music-switch { display: inline-block; width: 46px; height: 26px; border-radius: 999px; background: #555; position: relative; flex: none; }
+  .music-knob { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; }
+  .music-toggle[aria-checked="true"] .music-switch { background: #f2c94c; }
+  .music-toggle[aria-checked="true"] .music-knob { left: 23px; background: #222d3a; }
+  .music-credit { color: var(--muted); font-size: 0.85rem; margin-top: 8px; }
+  #music-player-wrap { max-width: 320px; margin: 12px auto 0; }
+  #music-player-wrap iframe { width: 100%; height: 180px; border: 0; border-radius: 12px; display: block; }
+</style>
+</head>
+<body>
+<div class="music-row">
+  <button id="music-toggle" class="music-toggle" type="button" role="switch" aria-checked="false">
+    <span id="music-label">Music: Off</span>
+    <span class="music-switch" aria-hidden="true"><span class="music-knob"></span></span>
+  </button>
+  <p class="music-credit">Music: 12 tracks, shuffled — tap to play.</p>
+</div>
+<div id="music-player-wrap" hidden><div id="music-player"></div></div>
+<div class="wrap">
+<header>
+  <h1>Your data is safe</h1>
+  <p>We take data protection seriously. This page says, in plain words, what this site collects, what it's used for, and what never happens to it.</p>
+  <p style="margin-top:16px;">Jump to: <a href="#collect">What we collect</a> · <a href="#use">What it's used for</a> · <a href="#never">What never happens</a> · <a href="#counts">What the site counts</a> · <a href="#disclaimer">The disclaimer</a></p>
+</header>
+
+<section id="collect">
+  <h2>What we collect</h2>
+  <ul>
+    <li><strong>Your name and contact</strong> — the phone number or email you give when you join or post a job.</li>
+    <li><strong>Your public tag</strong> — the @name on your posts, if you pick one.</li>
+    <li><strong>What you post</strong> — jobs, bids, bulletin board posts, and chat messages.</li>
+  </ul>
+  <p>That's it. No location, no tracking across other sites, no app permissions.</p>
+</section>
+
+<section id="use">
+  <h2>What it's used for</h2>
+  <ul>
+    <li><strong>Matching you to work</strong> — showing your job post, or your claim on someone else's.</li>
+    <li><strong>Letting the other side reach you</strong> — your contact is shared with the person on the other side of your job, and only after the job is claimed. Never before.</li>
+    <li><strong>Keeping the club straight</strong> — Mat moderates the chat, and members who break the rules are removed.</li>
+  </ul>
+  <p>Data you provide is only used for the purpose you provided it for. Nothing else.</p>
+</section>
+
+<section id="never">
+  <h2>What never happens</h2>
+  <ul>
+    <li><strong>Your contact is never posted publicly.</strong> It stays private unless a job is claimed — that's the whole rule.</li>
+    <li><strong>Nothing is sold.</strong> Your information is never sold, traded, or given to advertisers.</li>
+    <li><strong>No bank details, no passwords, no documents.</strong> This site never asks for them and never records them. When the payment rail goes live, payout details go through Stripe — you type them into Stripe, not here.</li>
+    <li><strong>No session recording.</strong> We don't record your taps, your typing, or how you move through the site.</li>
+  </ul>
+</section>
+
+<section id="counts">
+  <h2>What the site counts</h2>
+  <p>The site counts page visits — which page was opened — so we can see what's actually used and what nobody touches. That's a count, not a profile: it doesn't record who you are, what you typed, or where you went next.</p>
+</section>
+
+<section id="disclaimer">
+  <h2>The disclaimer</h2>
+  <p><strong>Jobs are between the poster and the worker.</strong> The club doesn't employ anyone and doesn't guarantee any job, any payment, or any outcome. Pay is arranged between the two sides — for now, direct, cash or Cash App, when the work is done right.</p>
+  <p><strong>This is not a law firm, and it is not legal advice.</strong> The fair-play pages are a promise about how this club treats people — due process, in plain words — and free help putting your side together. If your case is in court, or could put you in jail, get a real lawyer. Legal aid can help if you cannot afford one.</p>
+  <p><strong>Free during launch.</strong> The site costs nothing to use while payments are being set up. The club's cut, once payments go through the site, is a flat 7%, split evenly between poster and worker — out in the open, no hidden cuts.</p>
+  <p>Questions about your data? Email <a href="mailto:matronmcl@gmail.com">matronmcl@gmail.com</a>.</p>
+</section>
+
+<div class="cta">
+  <p style="color:var(--fg); font-weight:600; margin-bottom:12px;">That's the whole of it — nothing hidden in the fine print.</p>
+  <a href="/welcome">Take the welcome walkthrough →</a>
+  <a class="gold" href="/">Back to the homepage →</a>
+</div>
+
+<footer>
+  <a href="/">DotToDotDollars</a> — the Triple Thumbs Up Mindset project. Serving Spokane &amp; Coeur d'Alene.
+</footer>
+</div>
+<script>
+(function () {
+  try {
+    var data = JSON.stringify({ path: location.pathname, referrer: document.referrer || '' });
+    if (navigator.sendBeacon) {
+      navigator.sendBeacon('/v1/hit', new Blob([data], { type: 'application/json' }));
+    } else {
+      fetch('/v1/hit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: data, keepalive: true });
+    }
+  } catch (e) {}
+})();
+</script>
+<script>
+// Background music — Trailer Park Boys theme + 11 more, YouTube embed only.
+// No hosted audio, no autoplay. One toggle at the top: "Music: Off" /
+// "Music: On". Off by default. Choice is remembered in localStorage, but
+// sound always needs a tap each visit: if the last choice was On, the
+// toggle shows On and the player is cued (paused, silent) — tap the
+// player's play button, or flip the toggle off and on, to hear it.
+// Playlist: exactly these 12 tracks, in this order, looped.
+(function () {
+  var TRACKS = ['1F9Y-c9m3p4', '0JP3ddrWc6s', 'aI9_jcN1yIU', 'zHamgwlQ1yo', 'z_Y3mnj-8lA', 'wJJGikSD9ho', 'q_t_G42VHFg', 'GJtTfP2hEHU', 'DkWn69VBslw', 'pt4C8j439IE', '2vTomEuuIZA', '8FIBPKRV3kk'];
+  // Shuffle: a different song starts each visit, and the order is new each time.
+  for (var si = TRACKS.length - 1; si > 0; si--) {
+    var sj = Math.floor(Math.random() * (si + 1));
+    var st = TRACKS[si]; TRACKS[si] = TRACKS[sj]; TRACKS[sj] = st;
+  }
+  var KEY = 'ttum-music';
+  var toggle = document.getElementById('music-toggle');
+  var label = document.getElementById('music-label');
+  var wrap = document.getElementById('music-player-wrap');
+  var player = null, apiReady = false, apiLoading = false, apiCbs = [], wantPlay = false;
+  function stored() { try { return localStorage.getItem(KEY); } catch (e) { return null; } }
+  function save(v) { try { localStorage.setItem(KEY, v); } catch (e) {} }
+  function setUI(on) {
+    toggle.setAttribute('aria-checked', on ? 'true' : 'false');
+    label.textContent = on ? 'Music: On' : 'Music: Off';
+    wrap.hidden = !on;
+  }
+  function loadApi(cb) {
+    if (apiReady) { cb(); return; }
+    apiCbs.push(cb);
+    if (apiLoading) return;
+    apiLoading = true;
+    var s = document.createElement('script');
+    s.src = 'https://www.youtube.com/iframe_api';
+    document.head.appendChild(s);
+  }
+  window.onYouTubeIframeAPIReady = function () {
+    apiReady = true;
+    var cbs = apiCbs; apiCbs = [];
+    cbs.forEach(function (cb) { cb(); });
+  };
+  function createPlayer(play) {
+    wantPlay = play;
+    player = new YT.Player('music-player', {
+      videoId: TRACKS[0],
+      playerVars: { playlist: TRACKS.slice(1).join(','), loop: 1, rel: 0, modestbranding: 1 },
+      events: {
+        onReady: function () { if (wantPlay) player.playVideo(); },
+        onStateChange: function (e) {
+          // Fallback: if a video ends without auto-advancing, step to the
+          // next track in the list by hand (wraps back to the theme).
+          if (e.data !== YT.PlayerState.ENDED) return;
+          try {
+            var cur = player.getVideoData().video_id;
+            var i = TRACKS.indexOf(cur);
+            player.loadVideoById(TRACKS[(i + 1) % TRACKS.length]);
+          } catch (err) { try { player.nextVideo(); } catch (e2) {} }
+        }
+      }
+    });
+  }
+  function turnOn(play) {
+    setUI(true); save('on');
+    if (player) { if (play) player.playVideo(); return; }
+    loadApi(function () { createPlayer(play); });
+  }
+  function turnOff() {
+    setUI(false); save('off');
+    if (player) player.pauseVideo();
+  }
+  toggle.addEventListener('click', function () {
+    var isOn = toggle.getAttribute('aria-checked') === 'true';
+    if (isOn) turnOff(); else turnOn(true);
+  });
+  // Remembered choice: show On and cue the player (paused, silent) — no autoplay.
+  if (stored() === 'on') {
+    setUI(true);
+    loadApi(function () { createPlayer(false); });
+  }
+})();
+</script>
+</body>
+</html>

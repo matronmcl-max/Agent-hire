@@ -60,6 +60,7 @@
   .hero img { width: 100%; border-radius: 12px; display: block; }
   .hero figcaption { text-align: center; color: var(--muted); font-size: 0.95rem; margin-top: 8px; }
   footer { padding: 40px 0 60px; text-align: center; color: var(--muted); font-size: 0.9rem; border-top: 1px solid var(--border); }
+  footer a { color: var(--accent); }
   .mom-banner { text-align: center; padding: 20px 20px 8px; font-size: 3.5rem; font-weight: 800; line-height: 1.1; }
   @media (max-width: 600px) { .mom-banner { font-size: 2rem; } }
   /* Music toggle: one switch at the top of the homepage, off by default.
@@ -343,6 +344,7 @@ try { adminKey = new URLSearchParams(location.search).get('key') || ''; } catch 
   </form>
   <p class="fine">Your contact stays private — it's never posted publicly.</p>
   <p class="fine" style="margin-top:8px;">New members get highlighted for their first month — your posts sit at the top, with a New member badge.</p>
+  <p class="center" style="margin-top:16px;"><a href="/welcome">New here? Take the 1-minute welcome walkthrough →</a></p>
 </section>
 
   <figure class="hero" style="margin-top:16px;"><img src="/images/spokane-river-bridge-railing.jpg" alt="Spokane River bridge seen from a walkway railing"></figure>
@@ -456,7 +458,8 @@ try { adminKey = new URLSearchParams(location.search).get('key') || ''; } catch 
 
 <footer>
   DotToDotDollars — the Triple Thumbs Up Mindset project.<br>
-  Gratitude · Responsibility · Optimistic Action.
+  Gratitude · Responsibility · Optimistic Action.<br>
+  <a href="/welcome">Welcome</a> · <a href="/privacy">Your data is safe</a> · <a href="/fairness">Fair-play promise</a>
 </footer>
 
 </div>
@@ -490,6 +493,10 @@ document.getElementById('join-form').addEventListener('submit', async (e) => {
     msg.textContent = data.username
       ? "You're in! Your tag is @" + data.username + " — that's the name on your posts."
       : "You're in! We'll be in touch soon.";
+    var w = document.createElement('a');
+    w.href = '/welcome';
+    w.textContent = ' Take the 1-minute welcome walkthrough →';
+    msg.appendChild(w);
     e.target.reset();
   } catch (err) {
     // Show the server's plain message when there is one (e.g. a tag

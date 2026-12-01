@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Welcome — first steps | DotToDotDollars</title>
+<meta name="description" content="New here? A quick walkthrough: how the club works, your data, jobs near you, how you get paid, and how to help make it better. No permissions needed.">
+<style>
+  :root { --bg: #4a256e; --fg: #f5f0ff; --muted: #c9b8e0; --accent: #8ab4ff; --gold: #f2c94c; --card: #3a1d5a; --border: #7a5ab0; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--fg); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; line-height: 1.6; min-height: 100vh; display: flex; flex-direction: column; }
+  .wrap { max-width: 720px; margin: 0 auto; padding: 0 24px; width: 100%; flex: 1; display: flex; flex-direction: column; }
+  .skip { text-align: right; padding: 20px 0 0; }
+  .skip a { color: var(--muted); text-decoration: none; font-size: 0.95rem; }
+  .skip a:hover { color: var(--fg); }
+  .stage { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 24px 0 8px; }
+  .slide { display: none; text-align: left; }
+  .slide.active { display: block; }
+  .icon { width: 84px; height: 84px; border-radius: 22px; background: var(--card); border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; font-size: 2.4rem; margin-bottom: 24px; }
+  .slide h1 { font-size: 2rem; letter-spacing: -0.5px; margin-bottom: 16px; }
+  .slide p { color: var(--muted); font-size: 1.15rem; margin-bottom: 16px; }
+  .slide p strong { color: var(--fg); }
+  .slide p a { color: var(--accent); }
+  .note { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px 18px; margin: 8px 0 16px; }
+  .note p { margin-bottom: 0; }
+  .note strong { color: var(--gold); }
+  .learn { display: inline-block; background: #222d3a; color: #fff; padding: 12px 28px; border-radius: 999px; font-weight: 600; text-decoration: none; margin: 4px 0 16px; border: 1px solid #3a4a5f; }
+  .learn.gold { background: transparent; border: 1px solid var(--gold); color: var(--gold); }
+  .nav { display: flex; align-items: center; justify-content: space-between; padding: 16px 0 40px; }
+  .dots { display: flex; gap: 10px; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; background: #5a3a7a; border: none; cursor: pointer; padding: 0; }
+  .dot.active { background: var(--gold); }
+  .next { width: 56px; height: 56px; border-radius: 50%; background: var(--gold); color: #222d3a; border: none; font-size: 1.6rem; font-weight: 700; cursor: pointer; flex: none; }
+  .next:hover { opacity: 0.9; }
+  footer { padding: 24px 0 40px; text-align: center; color: var(--muted); font-size: 0.9rem; border-top: 1px solid var(--border); }
+  footer a { color: var(--accent); }
+  /* Music toggle: one switch at the top of the homepage, off by default.
+     Dark slate like the other buttons; gold track when on. */
+  .music-row { text-align: center; padding: 8px 24px 0; }
+  .music-toggle { display: inline-flex; align-items: center; gap: 12px; background: #222d3a; color: #fff; border: 1px solid #3a4a5f; border-radius: 999px; padding: 10px 18px; font-size: 1.05rem; font-weight: 700; cursor: pointer; }
+  .music-toggle:hover { opacity: 0.9; }
+  .music-switch { display: inline-block; width: 46px; height: 26px; border-radius: 999px; background: #555; position: relative; flex: none; }
+  .music-knob { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; }
+  .music-toggle[aria-checked="true"] .music-switch { background: #f2c94c; }
+  .music-toggle[aria-checked="true"] .music-knob { left: 23px; background: #222d3a; }
+  .music-credit { color: var(--muted); font-size: 0.85rem; margin-top: 8px; }
+  #music-player-wrap { max-width: 320px; margin: 12px auto 0; }
+  #music-player-wrap iframe { width: 100%; height: 180px; border: 0; border-radius: 12px; display: block; }
+</style>
+</head>
+<body>
+<div class="music-row">
+  <button id="music-toggle" class="music-toggle" type="button" role="switch" aria-checked="false">
+    <span id="music-label">Music: Off</span>
+    <span class="music-switch" aria-hidden="true"><span class="music-knob"></span></span>
+  </button>
+  <p class="music-credit">Music: 12 tracks, shuffled — tap to play.</p>
+</div>
+<div id="music-player-wrap" hidden><div id="music-player"></div></div>
+<div class="wrap">
+  <p class="skip"><a href="/#jobs">Skip the walkthrough →</a></p>
+
+  <div class="stage">
+    <div class="slide active" data-slide="0">
+      <div class="icon">🤝</div>
+      <h1>Welcome to the club</h1>
+      <p>We built this so anyone can earn money right here in Spokane and Coeur d'Alene — <strong>no resume, no interview, no background check.</strong> Glad you're here.</p>
+      <p>Here are a few first steps, so you get the best out of it. One minute, no sign-ups, no permissions.</p>
+    </div>
+
+    <div class="slide" data-slide="1">
+      <div class="icon">🛡️</div>
+      <h1>Your data is safe</h1>
+      <p>We take that seriously. <strong>Your contact stays private</strong> — it's never posted publicly. It's shared only with the person on the other side of your job, and only after the job is claimed.</p>
+      <p>What you tell us is only used to make the job happen. Nothing is sold, ever.</p>
+      <a class="learn" href="/privacy">Learn more</a>
+    </div>
+
+    <div class="slide" data-slide="2">
+      <div class="icon">📍</div>
+      <h1>Jobs right here</h1>
+      <p><strong>No location permission needed.</strong> Everything on this site is Spokane and Coeur d'Alene already — the jobs you see are the jobs near you.</p>
+      <p>No tracking, no app asking where you are. It just works, because local is the whole point.</p>
+      <a class="learn" href="/#jobs">Learn more</a>
+    </div>
+
+    <div class="slide" data-slide="3">
+      <div class="icon">🔔</div>
+      <h1>Don't miss a job</h1>
+      <p><strong>No notifications to allow, no app to install.</strong> New jobs show up on the open jobs list, right on the homepage. Check in when you want — nothing buzzing your phone.</p>
+      <p>If you post in the chat room, Mat sees it — he's the one watching it.</p>
+      <a class="learn" href="/chat">Learn more</a>
+    </div>
+
+    <div class="slide" data-slide="4">
+      <div class="icon">💳</div>
+      <h1>How you get paid</h1>
+      <p>Right now the site is <strong>free, and you get paid direct — cash or Cash App</strong> — when the work is done right. No payment details needed yet.</p>
+      <p>Once the payment rail is live, you'll add your payout details here, the same way — one screen, nothing hidden. The club's cut is 7%, flat, split evenly between poster and worker, out in the open.</p>
+      <a class="learn" href="/proof">Learn more</a>
+    </div>
+
+    <div class="slide" data-slide="5">
+      <div class="icon">💡</div>
+      <h1>Help us improve</h1>
+      <p>We don't record your sessions. The site counts page visits — which page, nothing about you — so we know what's actually used. <strong>No passwords, no payment details, no documents, ever.</strong></p>
+      <p>If something's broken or could be better, say so on the <a href="/#board">bulletin board</a> or the suggestions page. That's how this place gets built — by the people using it.</p>
+      <div class="note"><p><strong>One rule:</strong> be decent. Mat moderates the chat himself — zero tolerance, no warnings, one strike and you're out.</p></div>
+      <a class="learn gold" href="/suggestions">Learn more</a>
+    </div>
+  </div>
+
+  <div class="nav">
+    <div class="dots" id="dots"></div>
+    <button class="next" id="next" type="button" aria-label="Next">→</button>
+  </div>
+
+  <footer>
+    <a href="/">DotToDotDollars</a> — the Triple Thumbs Up Mindset project. Serving Spokane &amp; Coeur d'Alene.<br>
+    <a href="/privacy">Your data is safe</a> · <a href="/fairness">Fair-play promise</a>
+  </footer>
+</div>
+<script>
+(function () {
+  var slides = Array.prototype.slice.call(document.querySelectorAll('.slide'));
+  var dotsWrap = document.getElementById('dots');
+  var nextBtn = document.getElementById('next');
+  var current = 0;
+  slides.forEach(function (_, i) {
+    var d = document.createElement('button');
+    d.className = 'dot' + (i === 0 ? ' active' : '');
+    d.type = 'button';
+    d.setAttribute('aria-label', 'Go to step ' + (i + 1));
+    d.addEventListener('click', function () { show(i); });
+    dotsWrap.appendChild(d);
+  });
+  var dots = Array.prototype.slice.call(dotsWrap.children);
+  function show(i) {
+    current = i;
+    slides.forEach(function (s, j) { s.classList.toggle('active', j === i); });
+    dots.forEach(function (d, j) { d.classList.toggle('active', j === i); });
+    nextBtn.textContent = (i === slides.length - 1) ? '✓' : '→';
+    nextBtn.setAttribute('aria-label', (i === slides.length - 1) ? 'Finish — see open jobs' : 'Next');
+  }
+  nextBtn.addEventListener('click', function () {
+    if (current === slides.length - 1) { location.href = '/#jobs'; return; }
+    show(current + 1);
+  });
+})();
+</script>
+<script>
+(function () {
+  try {
+    var data = JSON.stringify({ path: location.pathname, referrer: document.referrer || '' });
+    if (navigator.sendBeacon) {
+      navigator.sendBeacon('/v1/hit', new Blob([data], { type: 'application/json' }));
+    } else {
+      fetch('/v1/hit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: data, keepalive: true });
+    }
+  } catch (e) {}
+})();
+</script>
+<script>
+// Background music — Trailer Park Boys theme + 11 more, YouTube embed only.
+// No hosted audio, no autoplay. One toggle at the top: "Music: Off" /
+// "Music: On". Off by default. Choice is remembered in localStorage, but
+// sound always needs a tap each visit: if the last choice was On, the
+// toggle shows On and the player is cued (paused, silent) — tap the
+// player's play button, or flip the toggle off and on, to hear it.
+// Playlist: exactly these 12 tracks, in this order, looped.
+(function () {
+  var TRACKS = ['1F9Y-c9m3p4', '0JP3ddrWc6s', 'aI9_jcN1yIU', 'zHamgwlQ1yo', 'z_Y3mnj-8lA', 'wJJGikSD9ho', 'q_t_G42VHFg', 'GJtTfP2hEHU', 'DkWn69VBslw', 'pt4C8j439IE', '2vTomEuuIZA', '8FIBPKRV3kk'];
+  // Shuffle: a different song starts each visit, and the order is new each time.
+  for (var si = TRACKS.length - 1; si > 0; si--) {
+    var sj = Math.floor(Math.random() * (si + 1));
+    var st = TRACKS[si]; TRACKS[si] = TRACKS[sj]; TRACKS[sj] = st;
+  }
+  var KEY = 'ttum-music';
+  var toggle = document.getElementById('music-toggle');
+  var label = document.getElementById('music-label');
+  var wrap = document.getElementById('music-player-wrap');
+  var player = null, apiReady = false, apiLoading = false, apiCbs = [], wantPlay = false;
+  function stored() { try { return localStorage.getItem(KEY); } catch (e) { return null; } }
+  function save(v) { try { localStorage.setItem(KEY, v); } catch (e) {} }
+  function setUI(on) {
+    toggle.setAttribute('aria-checked', on ? 'true' : 'false');
+    label.textContent = on ? 'Music: On' : 'Music: Off';
+    wrap.hidden = !on;
+  }
+  function loadApi(cb) {
+    if (apiReady) { cb(); return; }
+    apiCbs.push(cb);
+    if (apiLoading) return;
+    apiLoading = true;
+    var s = document.createElement('script');
+    s.src = 'https://www.youtube.com/iframe_api';
+    document.head.appendChild(s);
+  }
+  window.onYouTubeIframeAPIReady = function () {
+    apiReady = true;
+    var cbs = apiCbs; apiCbs = [];
+    cbs.forEach(function (cb) { cb(); });
+  };
+  function createPlayer(play) {
+    wantPlay = play;
+    player = new YT.Player('music-player', {
+      videoId: TRACKS[0],
+      playerVars: { playlist: TRACKS.slice(1).join(','), loop: 1, rel: 0, modestbranding: 1 },
+      events: {
+        onReady: function () { if (wantPlay) player.playVideo(); },
+        onStateChange: function (e) {
+          // Fallback: if a video ends without auto-advancing, step to the
+          // next track in the list by hand (wraps back to the theme).
+          if (e.data !== YT.PlayerState.ENDED) return;
+          try {
+            var cur = player.getVideoData().video_id;
+            var i = TRACKS.indexOf(cur);
+            player.loadVideoById(TRACKS[(i + 1) % TRACKS.length]);
+          } catch (err) { try { player.nextVideo(); } catch (e2) {} }
+        }
+      }
+    });
+  }
+  function turnOn(play) {
+    setUI(true); save('on');
+    if (player) { if (play) player.playVideo(); return; }
+    loadApi(function () { createPlayer(play); });
+  }
+  function turnOff() {
+    setUI(false); save('off');
+    if (player) player.pauseVideo();
+  }
+  toggle.addEventListener('click', function () {
+    var isOn = toggle.getAttribute('aria-checked') === 'true';
+    if (isOn) turnOff(); else turnOn(true);
+  });
+  // Remembered choice: show On and cue the player (paused, silent) — no autoplay.
+  if (stored() === 'on') {
+    setUI(true);
+    loadApi(function () { createPlayer(false); });
+  }
+})();
+</script>
+</body>
+</html>
