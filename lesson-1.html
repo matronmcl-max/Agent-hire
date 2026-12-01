@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lesson 1: Claim your first job and get paid | DotToDotDollars</title>
+<meta name="description" content="The Symbiote's first lesson: how a job goes from posted to paid, step by step. Find it, claim it, start it together, do it right, get paid — and teach the AI back.">
+<style>
+  :root { --bg: #4a256e; --fg: #f5f0ff; --muted: #c9b8e0; --accent: #8ab4ff; --gold: #f2c94c; --card: #3a1d5a; --border: #7a5ab0; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--fg); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; line-height: 1.6; }
+  .wrap { max-width: 720px; margin: 0 auto; padding: 0 24px; }
+  header { padding: 64px 0 32px; text-align: center; }
+  header h1 { font-size: 2.2rem; letter-spacing: -1px; margin-bottom: 12px; }
+  header p { color: var(--muted); font-size: 1.15rem; }
+  header p.tagline { color: var(--gold); font-size: 1.35rem; font-weight: bold; margin-top: 16px; }
+  header p a { color: var(--accent); }
+  section { padding: 36px 0; border-top: 1px solid var(--border); }
+  h2 { font-size: 1.4rem; margin-bottom: 16px; }
+  ol, ul { color: var(--muted); padding-left: 24px; margin-bottom: 16px; }
+  ol li, ul li { margin-bottom: 8px; }
+  p { color: var(--muted); margin-bottom: 16px; }
+  p strong, li strong { color: var(--fg); }
+  p a, li a { color: var(--accent); }
+  .steps { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px 24px; margin: 8px 0 16px; }
+  .steps ol { margin-bottom: 0; }
+  .steps li strong { color: var(--gold); }
+  .cta { text-align: center; padding: 24px; background: var(--card); border: 1px solid var(--border); border-radius: 12px; margin-top: 24px; }
+  .cta a { display: inline-block; background: #222d3a; color: #fff; padding: 14px 32px; border-radius: 8px; font-weight: 600; text-decoration: none; margin: 8px; }
+  .cta a.gold { background: transparent; border: 1px solid var(--gold); color: var(--gold); }
+  footer { padding: 32px 0 48px; text-align: center; color: var(--muted); font-size: 0.9rem; border-top: 1px solid var(--border); }
+  footer a { color: var(--accent); }
+  /* Music toggle: one switch at the top of the homepage, off by default.
+     Dark slate like the other buttons; gold track when on. */
+  .music-row { text-align: center; padding: 8px 24px 0; }
+  .music-toggle { display: inline-flex; align-items: center; gap: 12px; background: #222d3a; color: #fff; border: 1px solid #3a4a5f; border-radius: 999px; padding: 10px 18px; font-size: 1.05rem; font-weight: 700; cursor: pointer; }
+  .music-toggle:hover { opacity: 0.9; }
+  .music-switch { display: inline-block; width: 46px; height: 26px; border-radius: 999px; background: #555; position: relative; flex: none; }
+  .music-knob { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; }
+  .music-toggle[aria-checked="true"] .music-switch { background: #f2c94c; }
+  .music-toggle[aria-checked="true"] .music-knob { left: 23px; background: #222d3a; }
+  .music-credit { color: var(--muted); font-size: 0.85rem; margin-top: 8px; }
+  #music-player-wrap { max-width: 320px; margin: 12px auto 0; }
+  #music-player-wrap iframe { width: 100%; height: 180px; border: 0; border-radius: 12px; display: block; }
+</style>
+</head>
+<body>
+<div class="music-row">
+  <button id="music-toggle" class="music-toggle" type="button" role="switch" aria-checked="false">
+    <span id="music-label">Music: Off</span>
+    <span class="music-switch" aria-hidden="true"><span class="music-knob"></span></span>
+  </button>
+  <p class="music-credit">Music: 12 tracks, shuffled — tap to play.</p>
+</div>
+<div id="music-player-wrap" hidden><div id="music-player"></div></div>
+<div class="wrap">
+<header>
+  <h1>Lesson 1: Claim your first job and get paid</h1>
+  <p>The Symbiote's first lesson. How a job goes from posted to paid, step by step — and what it teaches the AI when it's done.</p>
+  <p class="tagline">Do it right, get paid, teach it back.</p>
+  <p style="margin-top:16px;">Jump to: <a href="#steps">The six steps</a> · <a href="#protect">What protects you</a> · <a href="#next">What's next</a></p>
+</header>
+
+<section id="steps">
+  <h2>The six steps</h2>
+  <div class="steps">
+    <ol>
+      <li><strong>Find a job.</strong> Look at the open jobs list on the homepage. Read the payout, the place, and what the job actually is. Pick one you can really do.</li>
+      <li><strong>Claim it.</strong> Hit claim. You get a claim code — that's your half of the handshake.</li>
+      <li><strong>Start it together.</strong> The poster enters your claim code, and you enter their manage code. Only then is the job marked started, with the time recorded. Before that, the poster can back out. After that, backing out is a dispute.</li>
+      <li><strong>Do the work right.</strong> Show up. Do what was agreed, no shortcuts. "Done right" is what gets you paid — and what gets you asked back.</li>
+      <li><strong>Get paid.</strong> The poster approves, and the pay is direct — cash or Cash App — for now. The site is free during launch, so there's no fee taken out yet. When the payment rail is live, the club's cut is a flat 7%, split evenly between poster and worker.</li>
+      <li><strong>Teach the AI back.</strong> What did the job really need? What went wrong? What should the next person know? Say it in the chat or on the suggestions page. That record is what makes the next match better — that's the Symbiote working.</li>
+    </ol>
+  </div>
+  <p>That's the loop in miniature: find, learn, do, get paid, teach back. Every job after this one runs the same way, only the skill changes.</p>
+</section>
+
+<section id="protect">
+  <h2>What protects you</h2>
+  <p><strong>Fair play, in plain words.</strong> Due process — no secret punishment, no AI judge with no appeal. If something goes wrong, the <a href="/dispute-helper">dispute helper</a> puts your side together: what was agreed, what happened, what proof you have.</p>
+  <p><strong>Your contact stays private.</strong> It's shared only with the person on the other side of your job, and only after the job is claimed. Never posted publicly. Read the full note on the <a href="/privacy">Your data is safe</a> page.</p>
+  <p><strong>Mat moderates the chat himself.</strong> Zero tolerance, no warnings — one strike and you're out. That cuts both ways: it protects you from bad posters too.</p>
+</section>
+
+<section id="next">
+  <h2>What's next</h2>
+  <p>Lesson 1 is the foundation — the loop itself. After it come the skill lessons, one real job at a time: leaf raking, the $40 job done start to finish, and AI-task work from your phone — the work Mat does first, so the lesson is real before it's taught.</p>
+  <p>That's the seed-it-first rule: nothing gets taught here that hasn't been done here first.</p>
+</section>
+
+<div class="cta">
+  <p style="color:var(--fg); font-weight:600; margin-bottom:12px;">Now go use it.</p>
+  <a href="/#jobs">See the open jobs →</a>
+  <a class="gold" href="/symbiote">Back to the Symbiote →</a>
+</div>
+
+<footer>
+  <a href="/">DotToDotDollars</a> — the Triple Thumbs Up Mindset project. Serving Spokane &amp; Coeur d'Alene.<br>
+  <a href="/welcome">Welcome</a> · <a href="/privacy">Your data is safe</a> · <a href="/fairness">Fair-play promise</a>
+</footer>
+</div>
+<script>
+(function () {
+  try {
+    var data = JSON.stringify({ path: location.pathname, referrer: document.referrer || '' });
+    if (navigator.sendBeacon) {
+      navigator.sendBeacon('/v1/hit', new Blob([data], { type: 'application/json' }));
+    } else {
+      fetch('/v1/hit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: data, keepalive: true });
+    }
+  } catch (e) {}
+})();
+</script>
+<script>
+// Background music — Trailer Park Boys theme + 11 more, YouTube embed only.
+// No hosted audio, no autoplay. One toggle at the top: "Music: Off" /
+// "Music: On". Off by default. Choice is remembered in localStorage, but
+// sound always needs a tap each visit: if the last choice was On, the
+// toggle shows On and the player is cued (paused, silent) — tap the
+// player's play button, or flip the toggle off and on, to hear it.
+// Playlist: exactly these 12 tracks, in this order, looped.
+(function () {
+  var TRACKS = ['1F9Y-c9m3p4', '0JP3ddrWc6s', 'aI9_jcN1yIU', 'zHamgwlQ1yo', 'z_Y3mnj-8lA', 'wJJGikSD9ho', 'q_t_G42VHFg', 'GJtTfP2hEHU', 'DkWn69VBslw', 'pt4C8j439IE', '2vTomEuuIZA', '8FIBPKRV3kk'];
+  // Shuffle: a different song starts each visit, and the order is new each time.
+  for (var si = TRACKS.length - 1; si > 0; si--) {
+    var sj = Math.floor(Math.random() * (si + 1));
+    var st = TRACKS[si]; TRACKS[si] = TRACKS[sj]; TRACKS[sj] = st;
+  }
+  var KEY = 'ttum-music';
+  var toggle = document.getElementById('music-toggle');
+  var label = document.getElementById('music-label');
+  var wrap = document.getElementById('music-player-wrap');
+  var player = null, apiReady = false, apiLoading = false, apiCbs = [], wantPlay = false;
+  function stored() { try { return localStorage.getItem(KEY); } catch (e) { return null; } }
+  function save(v) { try { localStorage.setItem(KEY, v); } catch (e) {} }
+  function setUI(on) {
+    toggle.setAttribute('aria-checked', on ? 'true' : 'false');
+    label.textContent = on ? 'Music: On' : 'Music: Off';
+    wrap.hidden = !on;
+  }
+  function loadApi(cb) {
+    if (apiReady) { cb(); return; }
+    apiCbs.push(cb);
+    if (apiLoading) return;
+    apiLoading = true;
+    var s = document.createElement('script');
+    s.src = 'https://www.youtube.com/iframe_api';
+    document.head.appendChild(s);
+  }
+  window.onYouTubeIframeAPIReady = function () {
+    apiReady = true;
+    var cbs = apiCbs; apiCbs = [];
+    cbs.forEach(function (cb) { cb(); });
+  };
+  function createPlayer(play) {
+    wantPlay = play;
+    player = new YT.Player('music-player', {
+      videoId: TRACKS[0],
+      playerVars: { playlist: TRACKS.slice(1).join(','), loop: 1, rel: 0, modestbranding: 1 },
+      events: {
+        onReady: function () { if (wantPlay) player.playVideo(); },
+        onStateChange: function (e) {
+          // Fallback: if a video ends without auto-advancing, step to the
+          // next track in the list by hand (wraps back to the theme).
+          if (e.data !== YT.PlayerState.ENDED) return;
+          try {
+            var cur = player.getVideoData().video_id;
+            var i = TRACKS.indexOf(cur);
+            player.loadVideoById(TRACKS[(i + 1) % TRACKS.length]);
+          } catch (err) { try { player.nextVideo(); } catch (e2) {} }
+        }
+      }
+    });
+  }
+  function turnOn(play) {
+    setUI(true); save('on');
+    if (player) { if (play) player.playVideo(); return; }
+    loadApi(function () { createPlayer(play); });
+  }
+  function turnOff() {
+    setUI(false); save('off');
+    if (player) player.pauseVideo();
+  }
+  toggle.addEventListener('click', function () {
+    var isOn = toggle.getAttribute('aria-checked') === 'true';
+    if (isOn) turnOff(); else turnOn(true);
+  });
+  // Remembered choice: show On and cue the player (paused, silent) — no autoplay.
+  if (stored() === 'on') {
+    setUI(true);
+    loadApi(function () { createPlayer(false); });
+  }
+})();
+</script>
+</body>
+</html>
