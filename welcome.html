@@ -27,9 +27,10 @@
   .learn { display: inline-block; background: #222d3a; color: #fff; padding: 12px 28px; border-radius: 999px; font-weight: 600; text-decoration: none; margin: 4px 0 16px; border: 1px solid #3a4a5f; }
   .learn.gold { background: transparent; border: 1px solid var(--gold); color: var(--gold); }
   .nav { display: flex; align-items: center; justify-content: space-between; padding: 16px 0 40px; }
-  .dots { display: flex; gap: 10px; }
-  .dot { width: 12px; height: 12px; border-radius: 50%; background: #5a3a7a; border: none; cursor: pointer; padding: 0; }
-  .dot.active { background: var(--gold); }
+  .dots { display: flex; gap: 8px; }
+  .dot { background: none; border: none; cursor: pointer; padding: 0; color: #5a3a7a; font-size: 20px; line-height: 1; width: auto; height: auto; }
+  .dot.active { color: var(--gold); animation: gear-turn 6s linear infinite; }
+  @keyframes gear-turn { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
   .next { width: 56px; height: 56px; border-radius: 50%; background: var(--gold); color: #222d3a; border: none; font-size: 1.6rem; font-weight: 700; cursor: pointer; flex: none; }
   .next:hover { opacity: 0.9; }
   footer { padding: 24px 0 40px; text-align: center; color: var(--muted); font-size: 0.9rem; border-top: 1px solid var(--border); }
@@ -130,6 +131,7 @@
     var d = document.createElement('button');
     d.className = 'dot' + (i === 0 ? ' active' : '');
     d.type = 'button';
+    d.textContent = '⚙';
     d.setAttribute('aria-label', 'Go to step ' + (i + 1));
     d.addEventListener('click', function () { show(i); });
     dotsWrap.appendChild(d);
