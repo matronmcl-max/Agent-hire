@@ -201,8 +201,28 @@ const SCHEMA = [
     is_new_member INTEGER NOT NULL DEFAULT 0,
     new_member_until TEXT DEFAULT '',
     new_member_label TEXT DEFAULT '',
+    workers_needed INTEGER NOT NULL DEFAULT 1,
     FOREIGN KEY (agent_id) REFERENCES agents(id),
     FOREIGN KEY (worker_id) REFERENCES workers(id)
+  )`,
+  // Crew jobs (Dec 2026): one claims row per spot on a job that needs
+  // more than one worker. The posted payout is PER WORKER — each
+  // worker who claims a spot gets the posted payout, fee math per
+  // worker exactly as today; the poster's total is workers × the
+  // per-worker cost. Single-worker jobs (workers_needed = 1) never
+  // touch this table — they keep the old job-row claim_code path.
+  `CREATE TABLE IF NOT EXISTS claims (
+    id TEXT PRIMARY KEY,
+    job_id TEXT NOT NULL,
+    worker_id TEXT,
+    worker_name TEXT NOT NULL,
+    worker_contact TEXT DEFAULT '',
+    claim_code TEXT,
+    poster_confirmed INTEGER NOT NULL DEFAULT 0,
+    worker_confirmed INTEGER NOT NULL DEFAULT 0,
+    completed INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (job_id) REFERENCES jobs(id)
   )`,
   `CREATE TABLE IF NOT EXISTS ledger (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -411,6 +431,9 @@ async function initSchema() {
     'ALTER TABLE jobs ADD COLUMN is_new_member INTEGER NOT NULL DEFAULT 0',
     "ALTER TABLE jobs ADD COLUMN new_member_until TEXT DEFAULT ''",
     "ALTER TABLE jobs ADD COLUMN new_member_label TEXT DEFAULT ''",
+    // Crew jobs (Dec 2026): how many workers a job needs. Existing
+    // rows default to 1 — the old single-worker path, untouched.
+    'ALTER TABLE jobs ADD COLUMN workers_needed INTEGER NOT NULL DEFAULT 1',
     'ALTER TABLE board_posts ADD COLUMN is_new_member INTEGER NOT NULL DEFAULT 0',
     "ALTER TABLE board_posts ADD COLUMN new_member_until TEXT DEFAULT ''",
     "ALTER TABLE board_posts ADD COLUMN new_member_label TEXT DEFAULT ''",
@@ -824,8 +847,19 @@ app.post('/v1/jobs', agentAuth, async (req, res, next) => {
 app.post('/v1/human-jobs', rateLimit('human-jobs'), async (req, res, next) => {
   try {
     if (await freezeBlocked(req, res)) return;
-    const { title, description = '', payout, location = '', contact = '', pricing_mode = 'fixed', photos } = req.body || {};
+    const { title, description = '', payout, location = '', contact = '', pricing_mode = 'fixed', photos, workers_needed } = req.body || {};
     const mode = pricing_mode === 'open_bid' ? 'open_bid' : 'fixed';
+    // Crew jobs (Dec 2026): how many workers this job needs, 1–10.
+    // Default 1 — the old single-worker path. The posted payout is
+    // PER WORKER: each worker who claims a spot gets the posted
+    // payout, fee math per worker exactly as today.
+    let needed = 1;
+    if (workers_needed !== undefined && workers_needed !== null && workers_needed !== '') {
+      needed = Number(workers_needed);
+      if (!Number.isInteger(needed) || needed < 1 || needed > 10) {
+        return res.status(400).json({ error: 'workers_needed must be a whole number from 1 to 10' });
+      }
+    }
     if (!title || !contact) return res.status(400).json({ error: 'title and contact are required' });
     let photoList;
     try { photoList = validatePhotos(photos); } catch (e) { return res.status(400).json({ error: e.message }); }
@@ -860,16 +894,22 @@ app.post('/v1/human-jobs', rateLimit('human-jobs'), async (req, res, next) => {
                   payout: pay, fee, location: String(location).trim().slice(0, 120),
                   contact: String(contact).trim().slice(0, 120),
                   status: 'open', pricing_mode: mode, manage_code, created_at: now(),
-                  photos: photoList,
+                  photos: photoList, workers_needed: needed,
                   is_new_member: win ? 1 : 0, new_member_until: win ? win.until : '', new_member_label: win ? win.label : '' };
-    await dbRun(`INSERT INTO jobs (id, agent_id, title, description, location, contact, payout, fee, status, pricing_mode, escrowed, manage_code, created_at, photos, is_new_member, new_member_until, new_member_label)
-              VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, 0, ?, ?, ?, ?, ?, ?)`,
+    await dbRun(`INSERT INTO jobs (id, agent_id, title, description, location, contact, payout, fee, status, pricing_mode, escrowed, manage_code, created_at, photos, workers_needed, is_new_member, new_member_until, new_member_label)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, 0, ?, ?, ?, ?, ?, ?, ?)`,
       [job.id, job.agent_id, job.title, job.description, job.location, job.contact,
        job.payout, job.fee, job.pricing_mode, job.manage_code, job.created_at,
-       JSON.stringify(photoList),
+       JSON.stringify(photoList), job.workers_needed,
        job.is_new_member, job.new_member_until, job.new_member_label]);
     const { contact: _contact, ...jobOut } = job;
-    res.status(201).json({ ...withSplit(jobOut), escrowed: 0, poster_display: displayFor(member, null), payment_note: 'Payment not yet held — the club will arrange it with the poster before work starts. The 7% fee is split evenly: on a $100 job the poster pays $103.50 and the worker gets $96.50.' });
+    // Per-worker pay rule, stated where the poster sees it: the payout
+    // is per worker, so a crew job's poster total is workers × the
+    // per-worker amount shown in the fee line.
+    const crewNote = needed > 1
+      ? ' This job needs ' + needed + ' workers — the payout above is per worker, so your total is ' + needed + ' × the per-worker amount.'
+      : '';
+    res.status(201).json({ ...withSplit(jobOut), escrowed: 0, poster_display: displayFor(member, null), payment_note: 'Payment not yet held — the club will arrange it with the poster before work starts. The 7% fee is split evenly: on a $100 job the poster pays $103.50 and the worker gets $96.50.' + crewNote });
   } catch (e) { next(e); }
 });
 
@@ -973,7 +1013,10 @@ app.post('/v1/board', rateLimit('board'), async (req, res, next) => {
     if (!name || !title || !contact) {
       return res.status(400).json({ error: 'name, title and contact are required' });
     }
-    const kinds = ['seeking', 'sell', 'buy', 'other'];
+    // 'need' (Dec 2026): asking for necessities — groceries, diapers,
+    // a ride, a meal. Contact on tap, like sell/buy/other. Seeking-work
+    // contact rules do NOT change: seeking stays hire-through-job-flow.
+    const kinds = ['seeking', 'sell', 'buy', 'need', 'other'];
     const post = { id: uid('brd'), name: String(name).trim().slice(0, 80),
                    kind: kinds.includes(kind) ? kind : 'other',
                    title: String(title).trim().slice(0, 120),
@@ -1050,13 +1093,19 @@ app.get('/v1/jobs', async (req, res, next) => {
     // Contact is fetched only to resolve the poster's public display
     // name — it is stripped before responding and never exposed.
     const jobs = await dbAll(`SELECT id, title, description, location, contact, payout, fee, status, pricing_mode, created_at,
-                             photos, is_new_member, new_member_until, new_member_label,
+                             photos, is_new_member, new_member_until, new_member_label, workers_needed,
                              started_at, poster_started_at, worker_started_at
                              FROM jobs WHERE status = ? ORDER BY (new_member_until > ?) DESC, created_at DESC`, [status, now()]);
     const out = [];
     for (const j of jobs) {
       const row = withSplit(withNewMember(j));
       row.photos = parsePhotos(j.photos);
+      // Crew jobs (Dec 2026): public claim state — worker names only,
+      // never contacts or claim codes. spots_filled counts claimed spots.
+      row.workers_needed = Number(j.workers_needed || 1);
+      const jobClaims = await dbAll(`SELECT worker_name FROM claims WHERE job_id = ? ORDER BY created_at ASC`, [j.id]);
+      row.claims = jobClaims.map(c => ({ name: c.worker_name }));
+      row.spots_filled = jobClaims.length;
       // Public poster name: '@tag' when the poster is a member with a
       // tag, else the member's first name; null when the poster is not
       // a member (agent jobs, or a non-member human poster) — the card
@@ -1073,13 +1122,17 @@ app.get('/v1/jobs', async (req, res, next) => {
 app.get('/v1/jobs/:id', async (req, res, next) => {
   try {
     const j = await dbGet(`SELECT id, title, description, location, contact, payout, fee, status, pricing_mode, created_at,
-                           photos, is_new_member, new_member_until, new_member_label,
+                           photos, is_new_member, new_member_until, new_member_label, workers_needed,
                            started_at, poster_started_at, worker_started_at
                            FROM jobs WHERE id = ?`, [req.params.id]);
     if (!j) return res.status(404).json({ error: 'Job not found' });
     const row = withSplit(withNewMember(j));
     row.photos = parsePhotos(j.photos);
     row.poster_display = await displayNameByContact(j.contact, null);
+    row.workers_needed = Number(j.workers_needed || 1);
+    const jobClaims = await dbAll(`SELECT worker_name FROM claims WHERE job_id = ? ORDER BY created_at ASC`, [j.id]);
+    row.claims = jobClaims.map(c => ({ name: c.worker_name }));
+    row.spots_filled = jobClaims.length;
     delete row.contact;
     res.json(row);
   } catch (e) { next(e); }
@@ -1224,6 +1277,10 @@ app.post('/v1/jobs/:id/bids/:bidId/decline', async (req, res, next) => {
 // Worker claims an open job. Requires worker_name AND worker_contact
 // (RED 7a): the poster gets the claimer's contact, stored on the job row.
 // Returns a one-time claim_code the worker needs to complete the job.
+// Crew jobs (Dec 2026): workers_needed > 1 — each worker claims one
+// spot (own claims row + own claim_code). The job stays open until
+// every spot is filled, then flips to claimed. The posted payout is
+// PER WORKER.
 app.post('/v1/jobs/:id/claim', rateLimit('claim'), async (req, res, next) => {
   try {
     if (await freezeBlocked(req, res)) return;
@@ -1241,19 +1298,51 @@ app.post('/v1/jobs/:id/claim', rateLimit('claim'), async (req, res, next) => {
       steps.push({ sql: 'INSERT INTO workers (id, name, balance, created_at) VALUES (?, ?, 0, ?)',
                    args: [worker.id, worker.name, worker.created_at] });
     }
+    const needed = Number(job.workers_needed || 1);
+    if (needed <= 1) {
+      // Single-worker path — unchanged from before.
+      const claim_code = newClaimCode();
+      const claim_contact = String(worker_contact).trim().slice(0, 120);
+      steps.push({ sql: "UPDATE jobs SET status = 'claimed', worker_id = ?, claim_code = ?, claim_contact = ? WHERE id = ?",
+                   args: [worker.id, claim_code, claim_contact, job.id] });
+      await dbTx(steps);
+      // The claim response is the ONLY place the poster's contact is ever
+      // returned: the claiming worker needs it to reach the poster for the
+      // exact address. Location is public area-level text.
+      // worker_display is the claimer's own public name ('@tag' when
+      // their contact belongs to a member with a tag, else their name).
+      const workerDisplay = await displayNameByContact(worker_contact, worker_name) || worker.name;
+      return res.json({ job_id: job.id, status: 'claimed', worker: worker.name, worker_display: workerDisplay, claim_code,
+                 location: job.location || '', contact: job.contact || '' });
+    }
+
+    // Crew path: one claims row per spot.
+    const name = String(worker_name).trim().slice(0, 80);
+    const contact = String(worker_contact).trim().slice(0, 120);
+    const existing = await dbAll('SELECT * FROM claims WHERE job_id = ?', [job.id]);
+    if (existing.some(c => String(c.worker_name || '').trim().toLowerCase() === name.toLowerCase())) {
+      return res.status(409).json({ error: 'You already claimed a spot on this job' });
+    }
+    if (existing.length >= needed) {
+      return res.status(409).json({ error: 'All spots on this job are already filled' });
+    }
     const claim_code = newClaimCode();
-    const claim_contact = String(worker_contact).trim().slice(0, 120);
-    steps.push({ sql: "UPDATE jobs SET status = 'claimed', worker_id = ?, claim_code = ?, claim_contact = ? WHERE id = ?",
-                 args: [worker.id, claim_code, claim_contact, job.id] });
+    const claim = { id: uid('clm'), job_id: job.id, worker_id: worker.id, worker_name: name,
+                    worker_contact: contact, claim_code, created_at: now() };
+    steps.push({ sql: `INSERT INTO claims (id, job_id, worker_id, worker_name, worker_contact, claim_code,
+                    poster_confirmed, worker_confirmed, completed, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, 0, 0, 0, ?)`,
+                   args: [claim.id, claim.job_id, claim.worker_id, claim.worker_name, claim.worker_contact, claim.claim_code, claim.created_at] });
+    const filled = existing.length + 1;
+    if (filled >= needed) {
+      steps.push({ sql: "UPDATE jobs SET status = 'claimed' WHERE id = ?", args: [job.id] });
+    }
     await dbTx(steps);
-    // The claim response is the ONLY place the poster's contact is ever
-    // returned: the claiming worker needs it to reach the poster for the
-    // exact address. Location is public area-level text.
-    // worker_display is the claimer's own public name ('@tag' when
-    // their contact belongs to a member with a tag, else their name).
-    const workerDisplay = await displayNameByContact(worker_contact, worker_name) || worker.name;
-    res.json({ job_id: job.id, status: 'claimed', worker: worker.name, worker_display: workerDisplay, claim_code,
-               location: job.location || '', contact: job.contact || '' });
+    const workerDisplay = await displayNameByContact(contact, worker.name) || worker.name;
+    res.json({ job_id: job.id, status: filled >= needed ? 'claimed' : 'open',
+               worker: worker.name, worker_display: workerDisplay, claim_code,
+               location: job.location || '', contact: job.contact || '',
+               workers_needed: needed, spots_filled: filled });
   } catch (e) { next(e); }
 });
 
@@ -1276,6 +1365,52 @@ app.post('/v1/jobs/:id/start', async (req, res, next) => {
       return res.status(400).json({ error: "side must be 'poster' or 'worker'" });
     }
     if (!code || !String(code).trim()) return res.status(400).json({ error: 'code is required' });
+    // Crew jobs (Dec 2026): the poster enters a worker's claim_code
+    // (marks that claim poster_confirmed); a worker enters the
+    // manage_code PLUS the name they claimed with (marks their own
+    // claim worker_confirmed). The job starts when EVERY claim is
+    // confirmed on both sides. Response names who is still missing.
+    const needed = Number(job.workers_needed || 1);
+    if (needed > 1) {
+      const claims = await dbAll('SELECT * FROM claims WHERE job_id = ? ORDER BY created_at ASC', [job.id]);
+      if (!claims.length) return res.status(409).json({ error: 'No workers have claimed this job yet' });
+      const t = now();
+      if (side === 'poster') {
+        const claim = claims.find(c => c.claim_code && codesEqual(String(code).trim(), c.claim_code));
+        if (!claim) return res.status(403).json({ error: 'Wrong code — enter the code one of the workers gave you' });
+        if (!claim.poster_confirmed) await dbRun('UPDATE claims SET poster_confirmed = 1 WHERE id = ?', [claim.id]);
+      } else {
+        if (!job.manage_code || !codesEqual(String(code).trim(), job.manage_code)) {
+          return res.status(403).json({ error: 'Wrong code — enter the code the poster gave you' });
+        }
+        const { worker_name } = req.body || {};
+        if (!worker_name || !String(worker_name).trim()) {
+          return res.status(400).json({ error: 'For a crew job, add the name you claimed it with so we mark the right spot' });
+        }
+        const claim = claims.find(c => String(c.worker_name || '').trim().toLowerCase() === String(worker_name).trim().toLowerCase());
+        if (!claim) return res.status(403).json({ error: 'No claim on this job under that name' });
+        if (!claim.worker_confirmed) await dbRun('UPDATE claims SET worker_confirmed = 1 WHERE id = ?', [claim.id]);
+      }
+      const after = await dbAll('SELECT * FROM claims WHERE job_id = ?', [job.id]);
+      const allPoster = after.every(c => c.poster_confirmed);
+      const allWorker = after.every(c => c.worker_confirmed);
+      let status = job.status;
+      let startedAt = job.started_at || null;
+      if (allPoster && allWorker) {
+        startedAt = t;
+        await dbRun("UPDATE jobs SET status = 'started', started_at = ? WHERE id = ?", [startedAt, job.id]);
+        status = 'started';
+      }
+      const missingPoster = after.filter(c => !c.poster_confirmed).map(c => c.worker_name);
+      const missingWorker = after.filter(c => !c.worker_confirmed).map(c => c.worker_name);
+      const missingBits = [
+        ...(missingPoster.length ? ['poster still to confirm: ' + missingPoster.join(', ')] : []),
+        ...(missingWorker.length ? ['workers still to confirm: ' + missingWorker.join(', ')] : []),
+      ];
+      return res.json({ job_id: job.id, status, poster_started: allPoster, worker_started: allWorker, started_at: startedAt,
+        note: status === 'started' ? 'Both sides confirmed — the job is started.' : 'Confirmed. ' + (missingBits.length ? 'Still waiting — ' + missingBits.join('; ') + '.' : ''),
+        missing: { poster: missingPoster, worker: missingWorker } });
+    }
     const t = now();
     if (side === 'poster') {
       // Poster enters the worker's claim_code.
@@ -1321,6 +1456,28 @@ app.post('/v1/jobs/:id/complete', async (req, res, next) => {
     const job = await dbGet('SELECT * FROM jobs WHERE id = ?', [req.params.id]);
     if (!job) return res.status(404).json({ error: 'Job not found' });
     if (job.status !== 'claimed' && job.status !== 'started') return res.status(409).json({ error: `Job is ${job.status}, not claimed or started` });
+    // Crew jobs (Dec 2026): each worker marks their own spot done with
+    // their own name + claim code. The job completes when EVERY spot
+    // is done. Response names who is done and who is left.
+    const needed = Number(job.workers_needed || 1);
+    if (needed > 1) {
+      const claims = await dbAll('SELECT * FROM claims WHERE job_id = ?', [job.id]);
+      const claim = claims.find(c => String(c.worker_name || '').trim().toLowerCase() === String(worker_name || '').trim().toLowerCase()
+        && c.claim_code && claim_code && codesEqual(String(claim_code), c.claim_code));
+      if (!claim) return res.status(403).json({ error: 'Only a worker on this job can complete it — check the name you claimed it with and your claim code' });
+      if (!claim.completed) await dbRun('UPDATE claims SET completed = 1 WHERE id = ?', [claim.id]);
+      const after = await dbAll('SELECT * FROM claims WHERE job_id = ?', [job.id]);
+      const done = after.filter(c => c.completed).map(c => c.worker_name);
+      const remaining = after.filter(c => !c.completed).map(c => c.worker_name);
+      let status = job.status;
+      if (after.length && after.every(c => c.completed)) {
+        await dbRun("UPDATE jobs SET status = 'completed', completed_at = ? WHERE id = ?", [now(), job.id]);
+        status = 'completed';
+      }
+      return res.json({ job_id: job.id, status,
+        note: status === 'completed' ? 'All spots done — awaiting agent verification and release' : 'Marked your spot done. Still waiting on: ' + remaining.join(', ') + '.',
+        completed_workers: done, remaining_workers: remaining });
+    }
     const worker = await dbGet('SELECT * FROM workers WHERE id = ?', [job.worker_id]);
     if (!worker || worker.name !== worker_name) {
       return res.status(403).json({ error: 'Only the claiming worker can complete this job' });

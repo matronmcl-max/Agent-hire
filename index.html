@@ -80,9 +80,44 @@
   /* New-member gratitude badge: warm gold pill, dark text — sits on a
      job or board card for a member's first 30 days after joining. */
   .new-member-badge { display: inline-block; background: #ffd700; color: #222; font-weight: 700; font-size: 0.85rem; padding: 2px 10px; border-radius: 999px; margin-left: 8px; vertical-align: middle; white-space: nowrap; }
+  /* Sticky header nav (Gemini's layout, live palette): logo + section
+     links, sticks to the top while scrolling. */
+  .site-nav { position: sticky; top: 0; z-index: 50; background: #2c1544; border-bottom: 2px solid var(--border); }
+  .site-nav .nav-wrap { max-width: 860px; margin: 0 auto; padding: 10px 24px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .site-nav .logo { font-size: 1.25rem; font-weight: 800; color: var(--fg); text-decoration: none; }
+  .site-nav .logo span { color: var(--gold); }
+  .site-nav .nav-links { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .site-nav .nav-links a { color: var(--fg); text-decoration: none; font-weight: 700; font-size: 0.9rem; padding: 6px 10px; border-radius: 6px; border: 1px solid transparent; }
+  .site-nav .nav-links a:hover { border-color: var(--border); }
+  .site-nav .nav-links a.nav-join { background: var(--gold); color: #222; }
+  /* Hero action buttons: three side by side, centered. */
+  .hero-actions { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; margin-top: 18px; }
+  .hero-actions .big-btn { width: auto; margin: 0; padding: 12px 20px; }
+  /* Walkthrough step numbers, gold like the rest of the highlights. */
+  .step-num { color: var(--gold); font-weight: 800; font-size: 1rem; margin-bottom: 4px; }
+  /* Crew spots bar on a job card: gold fill over a dark track. */
+  .spots-bar { height: 8px; background: rgba(0, 0, 0, 0.35); border-radius: 4px; overflow: hidden; margin: 6px 0; }
+  .spots-fill { height: 100%; background: var(--gold); }
+  /* Music player wrap, hidden the 1px way (not display:none): the
+     YouTube player must exist on the page at load so it can be cued
+     paused and silent — a display:none iframe never initializes. */
+  #music-player-wrap.music-hidden { width: 1px !important; height: 1px !important; max-width: 1px; margin: 0; overflow: hidden; opacity: 0; pointer-events: none; }
 </style>
 </head>
 <body>
+<header class="site-nav">
+  <div class="nav-wrap">
+    <a class="logo" href="#">Dot<span>To</span>Dot<span>Dollars</span></a>
+    <nav class="nav-links">
+      <a href="#walkthrough">How It Works</a>
+      <a href="#jobs">Open Jobs</a>
+      <a href="#ideas">Gig Ideas</a>
+      <a href="#fairness">Fair Play &amp; Help</a>
+      <a href="/chat">Chat</a>
+      <a class="nav-join" href="#join">Join Free</a>
+    </nav>
+  </div>
+</header>
 <div class="music-row">
   <button id="music-toggle" class="music-toggle" type="button" role="switch" aria-checked="false">
     <span id="music-label">Music: Off</span>
@@ -90,19 +125,39 @@
   </button>
   <p class="music-credit">Music: 12 tracks, shuffled — tap to play.</p>
 </div>
-<div id="music-player-wrap" hidden><div id="music-player"></div></div>
+<div id="music-player-wrap" class="music-hidden"><div id="music-player"></div></div>
 <div class="wrap">
 
 <header>
   <h1>Dot<span class="gold">To</span>Dot<span class="gold">Dollars</span></h1>
   <p class="tagline">Cure the fear of AI taking your job. Let it find your new career pathway — with Triple Thumbs Up Mindset Project.</p>
-  <p class="tag"><strong>Tired of the job hunt?</strong><br>Spokane and Coeur d'Alene community gig hub — local odd jobs, yard work, and help, posted by neighbors, claimed by neighbors.</p>
+  <p class="tag">Local odd jobs in Spokane and Coeur d'Alene. Posted by neighbors, claimed by neighbors. No resumes, no interviews, no background checks — show up and do good work, get paid direct.</p>
+  <div class="hero-actions">
+    <a class="big-btn" href="#jobs">See Open Jobs</a>
+    <a class="big-btn txt-red" href="#buyers">Post a Job</a>
+    <a class="big-btn" href="#walkthrough">New Here? Start Here</a>
+  </div>
   <p class="strike"><s>Resumes</s> &nbsp;<s>Interviews</s> &nbsp;<s>Waiting rooms</s> &nbsp;— bleh.</p>
 </header>
 
 <p id="freeze-banner" hidden style="border:3px solid #f2c94c; background:#5a2f85; border-radius:12px; padding:14px 18px; text-align:center; font-weight:700;">⏸️ The club is paused for a quick update — posting, claiming and joining are frozen for a bit. Browsing still works.</p>
 <p id="job-posted-banner" hidden style="border:3px solid #f2c94c; background:#5a2f85; border-radius:12px; padding:14px 18px; text-align:center; font-weight:700;"></p>
-<p style="border:3px solid #f2c94c; background:#5a2f85; border-radius:12px; padding:14px 18px; text-align:center; font-weight:700;">Free during launch — zero platform fees while we dial things in. Don't be surprised when the flat 7% starts — it's free to use for now while we set up payments. No fees until the payment rail is live.</p>
+<section id="fees" style="border-top:none; padding-top:8px;">
+  <div class="grid">
+    <div class="card">
+      <h3 style="color:var(--gold);">Right Now: $0 Fees</h3>
+      <p>We are in early local launch. Posting is free, claiming is free, and you pay or get paid directly in cash or Cash App.</p>
+    </div>
+    <div class="card">
+      <h3 style="color:var(--gold);">Later: Honest 7% Split</h3>
+      <p>When online payments turn on later, the fee will be 7% total — split 3.5% poster / 3.5% worker. No hidden cuts.</p>
+    </div>
+    <div class="card">
+      <h3 style="color:var(--gold);">Real Neighbors Only</h3>
+      <p>We never copy fake listings from other sites. Every live job here comes straight from someone in Spokane or CdA.</p>
+    </div>
+  </div>
+</section>
 <script>
 // After posting a job the poster is sent back to the top of the
 // homepage (not to the Open jobs / bid form). The confirmation —
@@ -154,37 +209,39 @@ try { adminKey = new URLSearchParams(location.search).get('key') || ''; } catch 
   </div>
 </section>
 
+<section id="walkthrough">
+  <h2>How It Works (4 Simple Steps)</h2>
+  <p class="center muted narrow">First time here? Here is the whole flow from start to cash in hand.</p>
+  <div class="grid" style="max-width:720px;margin:20px auto;">
+    <div class="card">
+      <div class="step-num">1. Join Free</div>
+      <p>Pick a handle, add your neighborhood, and agree to play fair. Takes 30 seconds.</p>
+    </div>
+    <div class="card">
+      <div class="step-num">2. Post or Claim</div>
+      <p>Post a task you need done, or claim an open job you can reach on foot, bus, or bike. Some jobs need a crew — say how many workers you need and neighbors claim a spot each.</p>
+    </div>
+    <div class="card">
+      <div class="step-num">3. Mutual Start</div>
+      <p>When you meet up, both sides confirm <strong>Mutual Start</strong> and agree on the pay before work begins.</p>
+    </div>
+    <div class="card">
+      <div class="step-num">4. Finish &amp; Get Paid</div>
+      <p>Mark the job done together. Pay directly with cash or Cash App. Need step-by-step help on a task? Our phone task coach is being built right into this flow.</p>
+    </div>
+  </div>
+</section>
+
 <section style="border-top:none; padding-top:8px;">
   <div class="btn-grid">
     <a class="big-btn" href="#join">Join the club</a>
-    <a class="big-btn txt-red" href="#buyers">Post a job</a>
-    <a class="big-btn" href="#jobs">Open jobs</a>
     <a class="big-btn txt-red" href="#board">Bulletin board</a>
-    <a class="big-btn" href="/mcp">Use the MCP endpoint</a>
-    <a class="big-btn txt-red" href="/gig-ideas">Browse gig ideas</a>
+    <a class="big-btn" href="/gig-ideas">Browse gig ideas</a>
     <p class="bridge-note">Just for fun — separate from the gig site</p>
     <a class="big-btn bridge-btn" href="/bridge">Play bridge</a>
   </div>
   <p class="center muted narrow" style="margin-top:20px;">Membership costs nothing. <span class="gold">No resumes, no interviews</span> — show up and do good work.</p>
-  <p class="center narrow" style="margin-top:12px;">Join now — early members will be first to earn founding badges when the hierarchy launches. We promote from within. Not just badges, but a position in the building frame. We need your creative insights to help build that hierarchy system — what should the ranks and achievements be?</p>
-</section>
-
-<section>
-  <p class="center narrow" style="font-size:1.05rem;">This is my first website. I'm hoping for a job to be posted here that I can take — that's what will get this website off the ground.</p>
-  <p class="center narrow" style="font-size:1.05rem; margin-top:12px;">Built 100% on a phone, using Muse AI, GitHub, and Render.</p>
-  <p class="center narrow" style="font-size:1.05rem; margin-top:12px; color:var(--red);">Please share this site with anyone who might need work done or want work — sharing is welcome and it really helps.</p>
-</section>
-
-<section id="chat-room">
-  <h2 style="font-size:2rem;">💬 Chat room</h2>
-  <p class="center muted narrow">One big room, open to anyone. Visitors post as Guest, members post with their @tag. Mat moderates it himself — zero tolerance, no warnings, one strike and you're out.</p>
-  <div class="grid" style="max-width:640px;margin:20px auto;">
-    <a class="card box-btn" href="/chat" style="border:3px solid #f2c94c; background:#5a2f85;">
-      <h3 style="font-size:1.4rem;">💬 Join the chat</h3>
-      <p>Talk with the community — work, help, ideas, whatever's on your mind. Be decent, or you're gone.</p>
-      <p class="go" style="font-size:1.15rem;">Open the chat room →</p>
-    </a>
-  </div>
+  <p class="center narrow" style="margin-top:12px;">Join now — early members get founding badges when they launch. We promote from within.</p>
 </section>
 
 <section id="jobs">
@@ -235,6 +292,9 @@ try { adminKey = new URLSearchParams(location.search).get('key') || ''; } catch 
         <option value="worker">The worker — I enter the poster's manage code</option>
       </select>
     </label>
+    <label>Your name <span class="muted">(only needed if this is a crew job — the name you claimed it with, so we mark the right spot)</span>
+      <input type="text" id="start-name" maxlength="80" placeholder="The name you claimed it with (crew jobs only)">
+    </label>
     <label>The other side's code
       <input type="text" id="start-code" required maxlength="80" placeholder="The code they gave you when you met">
     </label>
@@ -246,7 +306,7 @@ try { adminKey = new URLSearchParams(location.search).get('key') || ''; } catch 
   <figure class="hero" style="margin-top:32px;"><img src="/images/spokane-river-rapids.jpg" alt="Spokane River rapids rushing past rocks"></figure>
 <section id="board">
   <h2>Bulletin board</h2>
-  <p class="center muted narrow" style="margin-bottom:24px;">One board for everything — seeking work, for sale, wanted, or anything else. Post it here, and someone who needs it can find you. For sale and wanted posts, someone taps to ask for your contact. Seeking-work posts are different: to hire that person you post a job for them — their contact is shared only after the job is posted and claimed, so the work goes through the club.</p>
+  <p class="center muted narrow" style="margin-bottom:24px;">One board for everything — seeking work, for sale, wanted, help with necessities, or anything else. Post it here, and someone who needs it can find you. For sale and wanted posts, someone taps to ask for your contact. Seeking-work posts are different: to hire that person you post a job for them — their contact is shared only after the job is posted and claimed, so the work goes through the club.</p>
   <p class="center narrow" style="font-weight:700;">Don't be afraid to ask for what you need.</p>
   <div id="board-list" class="grid narrow">
     <p class="center muted">Loading the bulletin board…</p>
@@ -258,6 +318,7 @@ try { adminKey = new URLSearchParams(location.search).get('key') || ''; } catch 
     <label>What kind of post is this?
       <select id="board-kind" style="width:100%;padding:12px;border-radius:10px;">
         <option value="seeking">Seeking work</option>
+        <option value="need">Need help / necessities</option>
         <option value="sell">For sale</option>
         <option value="buy">Wanted / buying</option>
         <option value="other">Something else</option>
@@ -305,6 +366,9 @@ try { adminKey = new URLSearchParams(location.search).get('key') || ''; } catch 
     </label>
     <p id="job-fee-line" class="muted" style="font-size:0.95rem; margin:-8px 0 16px;"></p>
     <label style="font-size:0.95rem;"><input type="checkbox" id="job-open-bid" style="width:auto;"> Leave it open to bids — workers name their price, you pick one</label>
+    <label>How many workers do you need? <span class="muted">(1–10 — most jobs need 1; moving, yard cleanups and hauling often need a crew — each worker claims one spot and gets the posted pay)</span>
+      <input type="number" id="job-workers" min="1" max="10" value="1">
+    </label>
     <label>Where? <span class="muted">(optional)</span>
       <input type="text" id="job-location" maxlength="120" placeholder="e.g. Spokane, North Side">
     </label>
@@ -329,6 +393,28 @@ try { adminKey = new URLSearchParams(location.search).get('key') || ''; } catch 
   </div>
 </section>
 
+<section id="ideas">
+  <h2>Gig Ideas (Examples Only — Not Live Jobs)</h2>
+  <p class="center muted narrow">Not sure what to post or offer? Common Spokane &amp; CdA tasks that need zero special license.</p>
+  <div class="grid">
+    <a class="card box-btn" href="/gig-ideas">
+      <h3>Yard &amp; Outside</h3>
+      <p>Leaf raking, bagging yard waste, weeding flower beds, shoveling walks, stacking firewood.</p>
+      <p class="go">See yard gig ideas →</p>
+    </a>
+    <a class="card box-btn" href="/gig-ideas">
+      <h3>Heavy Lifting &amp; Hauling</h3>
+      <p>Moving boxes up stairs, loading a U-Haul, sweeping out a garage, hauling old junk to the curb.</p>
+      <p class="go">See hauling gig ideas →</p>
+    </a>
+    <a class="card box-btn" href="/gig-ideas">
+      <h3>Inside &amp; Handy</h3>
+      <p>Putting together flat-pack shelves, hanging curtains, deep-cleaning a fridge, basic errands on foot or bike.</p>
+      <p class="go">See inside gig ideas →</p>
+    </a>
+  </div>
+</section>
+
 <section>
   <figure class="hero" style="margin-top:32px;"><img src="/images/spokane-river-rocks.jpg" alt="Spokane River rapids and rocks, bridge overhead"></figure>
   <blockquote style="text-align:center; font-style:italic; font-size:1.1rem; max-width:640px; margin:0 auto 20px;">"A specialist's real value is their specialized intelligence — the judgment, know-how, and ways of working that set them apart from everyone else using the same tools."</blockquote>
@@ -338,6 +424,18 @@ try { adminKey = new URLSearchParams(location.search).get('key') || ''; } catch 
 <section>
   <figure class="hero"><img src="/images/spokane-river-downtown.jpg" alt="Spokane River and downtown Spokane in the sun"></figure>
   <p class="center muted narrow" style="margin-top:16px;">Local work, local people — right here in Spokane.</p>
+</section>
+
+<section id="chat-room">
+  <h2 style="font-size:2rem;">💬 Chat room</h2>
+  <p class="center muted narrow">One big room, open to anyone. Visitors post as Guest, members post with their @tag. Mat moderates it himself — zero tolerance, no warnings, one strike and you're out.</p>
+  <div class="grid" style="max-width:640px;margin:20px auto;">
+    <a class="card box-btn" href="/chat" style="border:3px solid #f2c94c; background:#5a2f85;">
+      <h3 style="font-size:1.4rem;">💬 Join the chat</h3>
+      <p>Talk with the community — work, help, ideas, whatever's on your mind. Be decent, or you're gone.</p>
+      <p class="go" style="font-size:1.15rem;">Open the chat room →</p>
+    </a>
+  </div>
 </section>
 
 <section id="join">
@@ -380,6 +478,16 @@ try { adminKey = new URLSearchParams(location.search).get('key') || ''; } catch 
     Phone: 509-385-5286<br>
     3012 N Nevada St, Suite #1, Spokane<br>
     <a href="https://www.google.com/maps/dir/?api=1&destination=3012+N+Nevada+St%2C+Spokane%2C+WA">Get directions on Maps →</a></p>
+  </div>
+  <div class="card" style="max-width:640px;margin:12px auto;text-align:left;">
+    <h3 style="text-align:center;">Struggling? Start Here</h3>
+    <p class="muted">Short on cash, no car, no resume, or worried AI is squeezing out entry-level work? You are welcome here.</p>
+    <ul style="padding-left:18px; color:var(--muted); display:flex; flex-direction:column; gap:8px;">
+      <li><strong style="color:var(--fg);">Start local:</strong> Look for jobs in your own neighborhood or along your bus route.</li>
+      <li><strong style="color:var(--fg);">Don't know how yet?</strong> Ask the poster what tools they have — our step-by-step phone task coach is in the works to guide workers through unfamiliar jobs.</li>
+      <li><strong style="color:var(--fg);">Need urgent food, shelter, or bill help?</strong> Call or text <strong>211</strong> (Washington &amp; Idaho) for free, confidential local help right now.</li>
+      <li><strong style="color:var(--fg);">Need necessities right now?</strong> Put a post on the <a href="#board">bulletin board</a> — groceries, diapers, a ride, a meal. Neighbors here help with necessities too, not just paid jobs.</li>
+    </ul>
   </div>
 </section>
 
@@ -440,6 +548,16 @@ try { adminKey = new URLSearchParams(location.search).get('key') || ''; } catch 
       <p class="go">Read the report →</p>
     </a>
   </div>
+  <div class="card" style="max-width:640px;margin:20px auto;text-align:left;">
+    <h3 style="text-align:center;">Fair Play &amp; Safety Rules</h3>
+    <ul style="padding-left:18px; color:var(--muted); display:flex; flex-direction:column; gap:8px;">
+      <li><strong style="color:var(--fg);">Agree upfront:</strong> Confirm the exact pay and scope before lifting a finger.</li>
+      <li><strong style="color:var(--fg);">Use Mutual Start:</strong> Both poster and worker confirm start before work begins.</li>
+      <li><strong style="color:var(--fg);">Pay on completion:</strong> Direct cash or Cash App as soon as the job is done right.</li>
+      <li><strong style="color:var(--fg);">Zero tolerance:</strong> Steal, flake repeatedly, or harass someone and you are permanently out.</li>
+      <li><strong style="color:var(--fg);">Stay safe:</strong> Meet in daylight when possible, tell someone where you are going, and trust your gut.</li>
+    </ul>
+  </div>
   <p class="center muted narrow" style="font-size:0.9rem;">This is not a law firm, and it is not legal advice. It is a promise about how this club treats people — and free help putting your side together.</p>
 </section>
 
@@ -488,7 +606,8 @@ try { adminKey = new URLSearchParams(location.search).get('key') || ''; } catch 
 <footer>
   DotToDotDollars — the Triple Thumbs Up Mindset project.<br>
   Gratitude · Responsibility · Optimistic Action.<br>
-  <a href="/welcome">Welcome</a> · <a href="/privacy">Your data is safe</a> · <a href="/fairness">Fair-play promise</a>
+  <a href="/welcome">Welcome</a> · <a href="/privacy">Your data is safe</a> · <a href="/fairness">Fair-play promise</a><br>
+  <span style="font-size:0.85rem;">This is my first website — built 100% on a phone, using Muse AI, GitHub, and Render. I'm hoping for a job to be posted here that I can take — that's what will get this website off the ground. Please share this site with anyone who might need work done or want work — sharing is welcome and it really helps.</span>
 </footer>
 
 </div>
@@ -549,17 +668,29 @@ function updateFeeLine() {
   var line = document.getElementById('job-fee-line');
   if (!line) return;
   var openBid = document.getElementById('job-open-bid').checked;
+  // Crew size from the form (1–10, default 1). The payout is per
+  // worker, so a crew job's poster total is workers × per-worker cost.
+  var workersEl = document.getElementById('job-workers');
+  var n = workersEl ? (parseInt(workersEl.value, 10) || 1) : 1;
+  if (n < 1) n = 1;
+  if (n > 10) n = 10;
   if (openBid) {
-    line.textContent = 'No fee set yet — the fee is 7% of the accepted bid (minimum $1), split evenly between poster and worker.';
+    line.textContent = 'No fee set yet — the fee is 7% of the accepted bid (minimum $1), split evenly between poster and worker.'
+      + (n > 1 ? ' Each of the ' + n + ' workers is paid the accepted bid.' : '');
     return;
   }
   var payout = parseInt(document.getElementById('job-payout').value, 10);
   if (!payout || payout <= 0) { line.textContent = ''; return; }
   var s = feeSplit(payout);
-  line.textContent = 'You pay $' + money(s.posterPays) + ' · worker gets $' + money(s.workerGets) + ' · club keeps $' + money(s.fee) + ' (7% fee, split evenly, minimum $1).';
+  if (n <= 1) {
+    line.textContent = 'You pay $' + money(s.posterPays) + ' · worker gets $' + money(s.workerGets) + ' · club keeps $' + money(s.fee) + ' (7% fee, split evenly, minimum $1).';
+    return;
+  }
+  line.textContent = 'Per worker: you pay $' + money(s.posterPays) + ' · worker gets $' + money(s.workerGets) + ' · club keeps $' + money(s.fee) + ' (7% fee, split evenly, minimum $1). With ' + n + ' workers your total is $' + money(s.posterPays * n) + '.';
 }
 document.getElementById('job-payout').addEventListener('input', updateFeeLine);
 document.getElementById('job-open-bid').addEventListener('change', updateFeeLine);
+document.getElementById('job-workers').addEventListener('input', updateFeeLine);
 // Job photos: up to 3, shrunk in the browser first (max 1000px,
 // JPEG ~0.72) so a phone photo does not blow up the post.
 var jobPhotos = [];
@@ -599,6 +730,9 @@ document.getElementById('job-form').addEventListener('submit', async (e) => {
   const msg = document.getElementById('job-msg');
   const openBid = document.getElementById('job-open-bid').checked;
   const payoutVal = parseInt(document.getElementById('job-payout').value, 10);
+  var workersVal = parseInt(document.getElementById('job-workers').value, 10);
+  if (!workersVal || workersVal < 1) workersVal = 1;
+  if (workersVal > 10) workersVal = 10;
   msg.textContent = 'Posting your job…';
   try {
     const body = {
@@ -608,6 +742,7 @@ document.getElementById('job-form').addEventListener('submit', async (e) => {
       contact: document.getElementById('job-contact').value.trim(),
       pricing_mode: openBid ? 'open_bid' : 'fixed',
       payout: openBid ? 0 : payoutVal,
+      workers_needed: workersVal,
       photos: jobPhotos,
       key: (typeof adminKey !== 'undefined' && adminKey) || undefined
     };
@@ -709,6 +844,20 @@ fetch('/v1/jobs').then(function (r) { return r.json(); }).then(function (d) {
     var priceLine = isOpenBid
       ? '<p style="margin-top:12px; color:var(--gold); font-weight:600;">Open to bids — no fixed price yet</p>'
       : '<p style="margin-top:12px; color:var(--red); font-weight:600;">Pays $' + money(Number(j.poster_pays != null ? j.poster_pays : (j.payout || 0) + Math.ceil((j.fee || 0) / 2))) + ' · worker gets $' + money(Number(j.worker_gets != null ? j.worker_gets : (j.payout || 0) - Math.floor((j.fee || 0) / 2))) + '</p>';
+    // Crew jobs: "Needs N workers — X of N spots filled" + gold bar +
+    // names claimed so far. The payout shown is per worker.
+    var needed = Number(j.workers_needed || 1);
+    var claims = Array.isArray(j.claims) ? j.claims : [];
+    var filled = (typeof j.spots_filled === 'number') ? j.spots_filled : claims.length;
+    var crewHtml = '';
+    if (needed > 1) {
+      var crewNames = claims.map(function (c) { return String(c.name || '').replace(/</g, '&lt;'); }).filter(Boolean);
+      var pct = Math.round((filled / needed) * 100);
+      crewHtml = '<p style="margin-top:12px; color:var(--gold); font-weight:700;">Needs ' + needed + ' workers — ' + filled + ' of ' + needed + ' spots filled</p>'
+        + '<div class="spots-bar"><div class="spots-fill" style="width:' + pct + '%;"></div></div>'
+        + (crewNames.length ? '<p class="muted" style="font-size:0.9rem;">On the crew so far: ' + crewNames.join(', ') + '</p>' : '')
+        + '<p class="muted" style="font-size:0.9rem;">The pay above is per worker — each worker who claims a spot gets it.</p>';
+    }
     // Bid / counter-offer form: name + amount, posts to /v1/jobs/:id/bid.
     // Bids are public (name + amount only, no contact).
     // Job photos (Nov 7 2026): only data:image URLs the server
@@ -727,6 +876,7 @@ fetch('/v1/jobs').then(function (r) { return r.json(); }).then(function (d) {
       + (loc ? '<p>📍 ' + loc + '</p>' : '')
       + photosHtml
       + priceLine
+      + crewHtml
       + '<p class="muted" style="margin-top:8px; font-size:0.9rem;">No real money is held on this job yet — payment is arranged with the poster before work starts.</p>'
       + '<div id="bids-' + j.id + '" class="muted" style="margin-top:8px; font-size:0.9rem;"></div>'
       + '<div style="margin-top:12px;"><input type="text" placeholder="Your name" id="bid-name-' + j.id + '" maxlength="80" style="width:48%; padding:10px; border-radius:8px; border:1px solid var(--border); background:#341a52; color:var(--fg);"> '
@@ -735,7 +885,7 @@ fetch('/v1/jobs').then(function (r) { return r.json(); }).then(function (d) {
       + '<p class="muted" id="bid-msg-' + j.id + '" style="font-size:0.9rem; min-height:1.2em;"></p>'
       + '<div style="margin-top:12px; border-top:1px solid var(--border); padding-top:12px;"><input type="text" placeholder="Your name" id="claim-name-' + j.id + '" maxlength="80" style="width:100%; padding:10px; border-radius:8px; border:1px solid var(--border); background:#341a52; color:var(--fg); margin-bottom:8px;">'
       + '<input type="text" placeholder="How can the poster reach you? (phone or email)" id="claim-contact-' + j.id + '" maxlength="120" style="width:100%; padding:10px; border-radius:8px; border:1px solid var(--border); background:#341a52; color:var(--fg);">'
-      + '<button class="big-btn" style="margin-top:10px; padding:12px; font-size:1rem;" onclick="claimJob(\'' + j.id + '\')">Claim this job</button>'
+      + '<button class="big-btn" style="margin-top:10px; padding:12px; font-size:1rem;" onclick="claimJob(\'' + j.id + '\')">' + (needed > 1 ? 'Claim a Spot' : 'Claim this job') + '</button>'
       + '<p class="muted" id="claim-msg-' + j.id + '" style="font-size:0.9rem; min-height:1.2em;"></p></div></div>';
   }).join('');
   jobs.forEach(function (j) { loadBids(j.id); });
@@ -756,7 +906,7 @@ function loadBoard() {
       el.innerHTML = '<p class="center muted">Nothing on the board yet — be the first, with the form below.</p>';
       return;
     }
-    var tags = { seeking: 'SEEKING WORK', sell: 'FOR SALE', buy: 'WANTED', other: '' };
+    var tags = { seeking: 'SEEKING WORK', need: 'NEED HELP', sell: 'FOR SALE', buy: 'WANTED', other: '' };
     el.innerHTML = posts.map(function (p) {
       var esc = function (s) { return String(s || '').replace(/</g, '&lt;'); };
       var tag = tags[p.kind] || '';
@@ -907,7 +1057,7 @@ document.getElementById('start-form').addEventListener('submit', async (e) => {
   try {
     const res = await fetch('/v1/jobs/' + encodeURIComponent(jobId) + '/start', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ side: side, code: code })
+      body: JSON.stringify({ side: side, code: code, worker_name: document.getElementById('start-name').value.trim() || undefined })
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Something went wrong');
@@ -936,10 +1086,11 @@ document.addEventListener('click', function (e) {
 <script>
 // Background music — Trailer Park Boys theme + 11 more, YouTube embed only.
 // No hosted audio, no autoplay. One toggle at the top: "Music: Off" /
-// "Music: On". Off by default. Choice is remembered in localStorage, but
-// sound always needs a tap each visit: if the last choice was On, the
-// toggle shows On and the player is cued (paused, silent) — tap the
-// player's play button, or flip the toggle off and on, to hear it.
+// "Music: On". Off by default. The player is cued at page load (paused,
+// silent) so the toggle's tap starts the sound inside the tap — the
+// phone's browser allows that. Before, the first tap had to load the
+// YouTube player first, and the sound only started after it loaded —
+// outside the tap — so the phone's browser blocked it and nothing played.
 // Playlist: exactly these 12 tracks, in this order, looped.
 (function () {
   var TRACKS = ['1F9Y-c9m3p4', '0JP3ddrWc6s', 'aI9_jcN1yIU', 'zHamgwlQ1yo', 'z_Y3mnj-8lA', 'wJJGikSD9ho', 'q_t_G42VHFg', 'GJtTfP2hEHU', 'DkWn69VBslw', 'pt4C8j439IE', '2vTomEuuIZA', '8FIBPKRV3kk'];
@@ -953,12 +1104,11 @@ document.addEventListener('click', function (e) {
   var label = document.getElementById('music-label');
   var wrap = document.getElementById('music-player-wrap');
   var player = null, apiReady = false, apiLoading = false, apiCbs = [], wantPlay = false;
-  function stored() { try { return localStorage.getItem(KEY); } catch (e) { return null; } }
   function save(v) { try { localStorage.setItem(KEY, v); } catch (e) {} }
   function setUI(on) {
     toggle.setAttribute('aria-checked', on ? 'true' : 'false');
     label.textContent = on ? 'Music: On' : 'Music: Off';
-    wrap.hidden = !on;
+    wrap.classList.toggle('music-hidden', !on);
   }
   function loadApi(cb) {
     if (apiReady) { cb(); return; }
@@ -1007,11 +1157,16 @@ document.addEventListener('click', function (e) {
     var isOn = toggle.getAttribute('aria-checked') === 'true';
     if (isOn) turnOff(); else turnOn(true);
   });
-  // Remembered choice: show On and cue the player (paused, silent) — no autoplay.
-  if (stored() === 'on') {
-    setUI(true);
-    loadApi(function () { createPlayer(false); });
-  }
+  // Cue the player at page load, paused and silent — no autoplay.
+  // The player has to exist before the first tap (see the comment at
+  // the top): cueing here is what makes the tap work.
+  loadApi(function () { createPlayer(false); });
+  // The label must always mean actual sound: Off = silent. A remembered
+  // 'on' used to show On while the player sat silent, so the first tap
+  // turned it OFF and nothing ever played. Every visit starts showing
+  // Off now, so one tap always means sound. The choice is still saved
+  // (save() in turnOn/turnOff) but never restored as a label.
+  setUI(false);
 })();
 </script>
 <script>
