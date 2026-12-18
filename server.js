@@ -1860,6 +1860,29 @@ app.get('/v1/stats', async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+// Member roster (Dec 17 2026, Mat's ask): public list of members by
+// @tag and join month ONLY. Names and contacts stay private — that is
+// why GET /v1/members was deleted Nov 6 (audit RED 1) and it stays
+// deleted. Members without a tag show as "Member #n", never by name.
+app.get('/v1/roster', async (req, res, next) => {
+  try {
+    const rows = await dbAll('SELECT username, created_at FROM members ORDER BY created_at ASC');
+    const members = rows.map((r, i) => {
+      const joined = new Date(r.created_at);
+      const win = newMemberWindow(r);
+      return {
+        number: i + 1,
+        tag: r.username ? '@' + r.username : null,
+        joined: isNaN(joined.getTime()) ? null
+          : joined.toLocaleString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' }),
+        is_new: !!win,
+        new_label: win ? win.label : null,
+      };
+    });
+    res.json({ count: members.length, members });
+  } catch (e) { next(e); }
+});
+
 // Health check (also reports which database backend is active — no secrets).
 app.get('/v1/health', (req, res) => res.json({ ok: true, service: 'dottodotdollars-agent-hire', time: now(), db_backend: DB_BACKEND }));
 
@@ -2190,6 +2213,9 @@ app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
 
 // Human-readable traffic stats (aggregates only, from /v1/stats)
 app.get('/stats', (req, res) => res.sendFile(path.join(__dirname, 'stats.html')));
+
+// Member roster page: @tags and join months only, from /v1/roster.
+app.get('/roster', (req, res) => res.sendFile(path.join(__dirname, 'roster.html')));
 
 // Proof page: completed / released jobs, anonymized, fee shown openly.
 app.get('/proof', (req, res) => res.sendFile(path.join(__dirname, 'proof.html')));

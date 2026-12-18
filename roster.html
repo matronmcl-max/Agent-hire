@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Member Roster — DotToDotDollars</title>
+<meta name="description" content="The members of Triple Thumbs Up Mindset — neighbors helping neighbors in Spokane and Coeur d'Alene.">
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, sans-serif; background: #4a256e; color: #fff; margin: 0; padding: 24px 16px 48px; }
+  .wrap { max-width: 640px; margin: 0 auto; }
+  h1 { font-size: 1.9rem; margin: 8px 0 4px; }
+  h1 .gold { color: #f2c94c; }
+  .tagline { color: #e8ddf5; margin: 0 0 20px; }
+  .count { font-size: 1.1rem; font-weight: 700; color: #f2c94c; margin: 0 0 16px; }
+  .member { background: #3a1d5a; border: 1px solid #5a2f85; border-radius: 14px; padding: 14px 18px; margin-bottom: 10px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  .num { background: #222d3a; color: #fff; font-weight: 700; border-radius: 999px; padding: 4px 12px; flex: none; }
+  .tag { font-size: 1.2rem; font-weight: 700; }
+  .joined { color: #cbb8e8; margin-left: auto; }
+  .badge { background: #f2c94c; color: #222d3a; font-weight: 700; font-size: 0.8rem; border-radius: 999px; padding: 3px 10px; }
+  .note { color: #cbb8e8; font-size: 0.9rem; margin-top: 20px; }
+  .join-btn { display: inline-block; background: #222d3a; color: #fff; font-weight: 700; text-decoration: none; border-radius: 12px; padding: 14px 22px; margin-top: 16px; }
+  a { color: #f2c94c; }
+  #error { color: #ffb3b3; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Member <span class="gold">Roster</span></h1>
+  <p class="tagline">Triple Thumbs Up Mindset — neighbors helping neighbors, one dot at a time.</p>
+  <p class="count" id="count">Loading…</p>
+  <div id="roster"></div>
+  <p id="error"></p>
+  <a class="join-btn" href="/#join">Join Free — get on the roster</a>
+  <p class="note">Members are listed by their @tag only. Names and contact info stay private — contact is shared only after a job is posted and claimed.</p>
+  <p><a href="/">← Back to DotToDotDollars</a></p>
+</div>
+<script>
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+fetch('/v1/roster').then(function (r) { return r.json(); }).then(function (d) {
+  var members = d.members || [];
+  document.getElementById('count').textContent =
+    members.length + (members.length === 1 ? ' member strong' : ' members strong');
+  document.getElementById('roster').innerHTML = members.map(function (m) {
+    var name = m.tag ? esc(m.tag) : 'Member #' + m.number;
+    var badge = m.is_new && m.new_label ? '<span class="badge">' + esc(m.new_label) + '</span>' : '';
+    var joined = m.joined ? '<span class="joined">joined ' + esc(m.joined) + '</span>' : '';
+    return '<div class="member"><span class="num">#' + m.number + '</span>' +
+           '<span class="tag">' + name + '</span>' + badge + joined + '</div>';
+  }).join('') || '<p>No members yet — be the first.</p>';
+}).catch(function () {
+  document.getElementById('count').textContent = '';
+  document.getElementById('error').textContent = 'Could not load the roster right now — try again in a minute.';
+});
+</script>
+</body>
+</html>
