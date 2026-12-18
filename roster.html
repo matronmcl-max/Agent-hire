@@ -17,6 +17,8 @@
   .num { background: #222d3a; color: #fff; font-weight: 700; border-radius: 999px; padding: 4px 12px; flex: none; }
   .tag { font-size: 1.2rem; font-weight: 700; }
   .joined { color: #cbb8e8; margin-left: auto; }
+  .activity { width: 100%; color: #e8ddf5; font-size: 0.92rem; }
+  .activity b { color: #f2c94c; }
   .badge { background: #f2c94c; color: #222d3a; font-weight: 700; font-size: 0.8rem; border-radius: 999px; padding: 3px 10px; }
   .note { color: #cbb8e8; font-size: 0.9rem; margin-top: 20px; }
   .join-btn { display: inline-block; background: #222d3a; color: #fff; font-weight: 700; text-decoration: none; border-radius: 12px; padding: 14px 22px; margin-top: 16px; }
@@ -49,8 +51,19 @@ fetch('/v1/roster').then(function (r) { return r.json(); }).then(function (d) {
     var name = m.tag ? esc(m.tag) : 'Member #' + m.number;
     var badge = m.is_new && m.new_label ? '<span class="badge">' + esc(m.new_label) + '</span>' : '';
     var joined = m.joined ? '<span class="joined">joined ' + esc(m.joined) + '</span>' : '';
+    var a = m.activity || {};
+    var parts = [];
+    if (a.jobs_posted) parts.push('<b>' + a.jobs_posted + '</b> job' + (a.jobs_posted === 1 ? '' : 's') + ' posted');
+    if (a.jobs_claimed) parts.push('<b>' + a.jobs_claimed + '</b> claimed');
+    if (a.jobs_completed) parts.push('<b>' + a.jobs_completed + '</b> completed');
+    if (a.board_posts) parts.push('<b>' + a.board_posts + '</b> board post' + (a.board_posts === 1 ? '' : 's'));
+    if (a.seeking_posts) parts.push('<b>' + a.seeking_posts + '</b> seeking post' + (a.seeking_posts === 1 ? '' : 's'));
+    if (a.trade_posts) parts.push('<b>' + a.trade_posts + '</b> trade post' + (a.trade_posts === 1 ? '' : 's'));
+    if (a.chat_messages) parts.push('<b>' + a.chat_messages + '</b> chat message' + (a.chat_messages === 1 ? '' : 's'));
+    var activity = '<span class="activity">' +
+      (parts.length ? parts.join(' · ') : 'No activity yet — just getting started.') + '</span>';
     return '<div class="member"><span class="num">#' + m.number + '</span>' +
-           '<span class="tag">' + name + '</span>' + badge + joined + '</div>';
+           '<span class="tag">' + name + '</span>' + badge + joined + activity + '</div>';
   }).join('') || '<p>No members yet — be the first.</p>';
 }).catch(function () {
   document.getElementById('count').textContent = '';

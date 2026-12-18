@@ -1866,8 +1866,32 @@ app.get('/v1/stats', async (req, res, next) => {
 // deleted. Members without a tag show as "Member #n", never by name.
 app.get('/v1/roster', async (req, res, next) => {
   try {
-    const rows = await dbAll('SELECT username, created_at FROM members ORDER BY created_at ASC');
-    const members = rows.map((r, i) => {
+    const rows = await dbAll('SELECT username, contact, created_at FROM members ORDER BY created_at ASC');
+    // Activity counts, matched privately by the contact each member
+    // joined with. The contact itself never leaves the server — only
+    // the counts do. Chat matches on the public @tag instead.
+    async function activityFor(r) {
+      const c = String(r.contact || '').trim().toLowerCase();
+      async function count(sql, params) {
+        try { const row = await dbGet(sql, params); return row ? row.c : 0; } catch (_) { return 0; }
+      }
+      const byContact = (table, col) =>
+        count(`SELECT COUNT(*) AS c FROM ${table} WHERE LOWER(TRIM(${col})) = ?`, [c]);
+      const [posted, claimed, completed, board, seeking, trades, chat] = await Promise.all([
+        byContact('jobs', 'contact'),
+        byContact('claims', 'worker_contact'),
+        count('SELECT COUNT(*) AS c FROM claims WHERE LOWER(TRIM(worker_contact)) = ? AND completed = 1', [c]),
+        byContact('board_posts', 'contact'),
+        byContact('seeking', 'contact'),
+        byContact('trade_posts', 'contact'),
+        r.username
+          ? count("SELECT COUNT(*) AS c FROM chat_messages WHERE LOWER(tag) = ? AND (deleted_at IS NULL OR deleted_at = '')", [String(r.username).toLowerCase()])
+          : Promise.resolve(0),
+      ]);
+      return { jobs_posted: posted, jobs_claimed: claimed, jobs_completed: completed,
+               board_posts: board, seeking_posts: seeking, trade_posts: trades, chat_messages: chat };
+    }
+    const members = await Promise.all(rows.map(async (r, i) => {
       const joined = new Date(r.created_at);
       const win = newMemberWindow(r);
       return {
@@ -1877,8 +1901,9 @@ app.get('/v1/roster', async (req, res, next) => {
           : joined.toLocaleString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' }),
         is_new: !!win,
         new_label: win ? win.label : null,
+        activity: await activityFor(r),
       };
-    });
+    }));
     res.json({ count: members.length, members });
   } catch (e) { next(e); }
 });
