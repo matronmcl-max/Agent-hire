@@ -1669,7 +1669,7 @@ async function sendMemberAlerts(subject, body, excludeContact) {
       await fetch('https://api.resend.com/emails', {
         method: 'POST',
         headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json', 'User-Agent': 'TTUM/1.0' },
-        body: JSON.stringify({ from: process.env.ALERT_FROM || 'onboarding@resend.dev', to: email, subject, text })
+        body: JSON.stringify({ from: process.env.ALERT_FROM || 'TTUM Commons <alerts@dottodotdollars.com>', to: email, subject, text })
       }).then(r2 => { if (!r2.ok) console.error('member alert failed:', r2.status); })
         .catch(e => console.error('member alert failed:', e.message));
     }
