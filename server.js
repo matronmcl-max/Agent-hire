@@ -1909,8 +1909,26 @@ app.get('/v1/roster', async (req, res, next) => {
           ? count("SELECT COUNT(*) AS c FROM chat_messages WHERE LOWER(tag) = ? AND (deleted_at IS NULL OR deleted_at = '')", [String(r.username).toLowerCase()])
           : Promise.resolve(0),
       ]);
+      // Most recent activity across everything they have done.
+      async function latest(sql, params) {
+        try { const row = await dbGet(sql, params); return row && row.t ? row.t : null; } catch (_) { return null; }
+      }
+      const byContactT = (table, col) =>
+        latest(`SELECT MAX(created_at) AS t FROM ${table} WHERE LOWER(TRIM(${col})) = ?`, [c]);
+      const times = await Promise.all([
+        byContactT('jobs', 'contact'),
+        byContactT('claims', 'worker_contact'),
+        byContactT('board_posts', 'contact'),
+        byContactT('seeking', 'contact'),
+        byContactT('trade_posts', 'contact'),
+        r.username
+          ? latest("SELECT MAX(created_at) AS t FROM chat_messages WHERE LOWER(tag) = ? AND (deleted_at IS NULL OR deleted_at = '')", [String(r.username).toLowerCase()])
+          : Promise.resolve(null),
+      ]);
+      const last = times.filter(Boolean).sort().pop() || null;
       return { jobs_posted: posted, jobs_claimed: claimed, jobs_completed: completed,
-               board_posts: board, seeking_posts: seeking, trade_posts: trades, chat_messages: chat };
+               board_posts: board, seeking_posts: seeking, trade_posts: trades, chat_messages: chat,
+               last_activity: last };
     }
     const members = await Promise.all(rows.map(async (r, i) => {
       const joined = new Date(r.created_at);

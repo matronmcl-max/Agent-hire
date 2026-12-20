@@ -60,8 +60,17 @@ fetch('/v1/roster').then(function (r) { return r.json(); }).then(function (d) {
     if (a.seeking_posts) parts.push('<b>' + a.seeking_posts + '</b> seeking post' + (a.seeking_posts === 1 ? '' : 's'));
     if (a.trade_posts) parts.push('<b>' + a.trade_posts + '</b> trade post' + (a.trade_posts === 1 ? '' : 's'));
     if (a.chat_messages) parts.push('<b>' + a.chat_messages + '</b> chat message' + (a.chat_messages === 1 ? '' : 's'));
+    var last = '';
+    if (a.last_activity) {
+      var d = new Date(a.last_activity);
+      if (!isNaN(d.getTime())) {
+        last = '<span class="activity">Last active: <b>' +
+          esc(d.toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })) +
+          '</b></span>';
+      }
+    }
     var activity = '<span class="activity">' +
-      (parts.length ? parts.join(' · ') : 'No activity yet — just getting started.') + '</span>';
+      (parts.length ? parts.join(' · ') : 'No activity yet — just getting started.') + '</span>' + last;
     return '<div class="member"><span class="num">#' + m.number + '</span>' +
            '<span class="tag">' + name + '</span>' + badge + joined + activity + '</div>';
   }).join('') || '<p>No members yet — be the first.</p>';
