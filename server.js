@@ -1792,7 +1792,7 @@ app.get('/v1/admin/inbox', async (req, res, next) => {
         tag ? latest(`SELECT MAX(created_at) AS t FROM chat_messages WHERE ${chatWhere}`, [tag]) : Promise.resolve(null),
       ]);
       members.push({
-        number: i + 1, name: r.name, contact: r.contact,
+        number: i + 1, id: r.id, name: r.name, contact: r.contact,
         tag: r.username ? '@' + r.username : null, joined_at: r.created_at,
         jobs_posted: posted, jobs_claimed: claimed, jobs_completed: completed,
         board_posts: board, seeking_posts: seeking, trade_posts: trades, chat_messages: chat,
@@ -1806,6 +1806,17 @@ app.get('/v1/admin/inbox', async (req, res, next) => {
 // delete a message, or delete it AND ban its sender for good.
 // A ban is by the sender's IP hash, so a banned Guest cannot just
 // re-post under a new name from the same connection.
+
+// Remove a member row (Mat only, key-gated) — for duplicates.
+app.post('/v1/admin/member/delete', async (req, res, next) => {
+  try {
+    if (!requireAdminKey(req, res)) return;
+    const { id } = req.body || {};
+    if (!id) return res.status(400).json({ error: 'id is required' });
+    await dbRun('DELETE FROM members WHERE id = ?', [String(id)]);
+    res.json({ ok: true });
+  } catch (e) { next(e); }
+});
 app.post('/v1/admin/chat/delete', async (req, res, next) => {
   try {
     if (!requireAdminKey(req, res)) return;

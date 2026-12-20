@@ -169,7 +169,9 @@
             + '<dt>Joined</dt><dd>' + esc(fmtDate(m.joined_at)) + '</dd>'
             + '<dt>Last active</dt><dd>' + (m.last_activity ? esc(fmtDate(m.last_activity)) : 'No activity yet') + '</dd>'
             + (bits.length ? '<dt>Activity</dt><dd>' + esc(bits.join(' · ')) + '</dd>' : '')
-            + '</dl></div>';
+            + '</dl>'
+            + '<div class="actions" style="margin-top:12px;"><button data-member-delete="' + esc(m.id) + '" data-member-name="' + esc(m.name) + '">Remove this member</button></div>'
+            + '</div>';
         }).join('')
       : '<p class="empty">No members yet.</p>';
     document.getElementById('reports-list').innerHTML = reports.length
@@ -278,6 +280,25 @@
       } catch (err3) {
         statusEl.textContent = 'Something went wrong — please try again in a few minutes.';
         chatBtn.disabled = false;
+      }
+      return;
+    }
+    var memBtn = e.target.closest('button[data-member-delete]');
+    if (memBtn) {
+      if (!confirm('Remove ' + memBtn.getAttribute('data-member-name') + ' from the member list for good?')) return;
+      memBtn.disabled = true;
+      try {
+        var mres = await fetch('/v1/admin/member/delete?key=' + encodeURIComponent(key), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: memBtn.getAttribute('data-member-delete') })
+        });
+        if (!mres.ok) throw new Error('delete failed');
+        statusEl.textContent = 'Removed.';
+        await load();
+      } catch (err5) {
+        statusEl.textContent = 'That did not go through — try again in a bit.';
+        memBtn.disabled = false;
       }
       return;
     }
