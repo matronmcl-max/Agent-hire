@@ -351,6 +351,10 @@ const SCHEMA = [
     created_at TEXT NOT NULL,
     handled_at TEXT DEFAULT ''
   )`,
+  `CREATE TABLE IF NOT EXISTS alert_optouts (
+    member_id TEXT PRIMARY KEY,
+    created_at TEXT NOT NULL
+  )`,
   `CREATE TABLE IF NOT EXISTS chat_bans (
     id TEXT PRIMARY KEY,
     ip_hash TEXT NOT NULL,
@@ -831,6 +835,9 @@ app.post('/v1/jobs', agentAuth, async (req, res, next) => {
     // Contact is never echoed back here: the claim response is the only place
     // it is ever returned.
     const { contact: _contact, ...jobOut } = job;
+    sendMemberAlerts('New job in the commons: ' + job.title,
+      'A new job was just posted:\n\n' + job.title + (job.location ? '\nWhere: ' + job.location : '')
+      + '\n\nSee it and claim it: https://dottodotdollars.com/#jobs', job.contact);
     res.status(201).json({ ...withSplit(jobOut), escrowed: total });
   } catch (e) { next(e); }
 });
@@ -936,6 +943,9 @@ app.post('/v1/seeking', async (req, res, next) => {
                  VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?)`,
       [post.id, post.name, post.title, post.description, post.rate, post.location, post.contact, post.created_at]);
     const { contact: _contact, ...postOut } = post;
+    sendMemberAlerts('Someone is seeking work in the commons: ' + post.title,
+      post.name + ' is looking for work:\n\n' + post.title + (post.location ? '\nWhere: ' + post.location : '')
+      + '\n\nSee the board: https://dottodotdollars.com', post.contact);
     res.status(201).json(postOut);
   } catch (e) { next(e); }
 });
@@ -1041,6 +1051,9 @@ app.post('/v1/board', rateLimit('board'), async (req, res, next) => {
     // Public name for this post: '@tag' when the poster is a member
     // with a tag, else their first name.
     postOut.display_name = displayFor(member, post.name);
+    sendMemberAlerts('New post in the commons: ' + post.title,
+      'A new board post just went up:\n\n' + post.title + (post.location ? '\nWhere: ' + post.location : '')
+      + '\n\nSee it: https://dottodotdollars.com', post.contact);
     res.status(201).json(postOut);
   } catch (e) { next(e); }
 });
@@ -1631,6 +1644,47 @@ async function notifyMat(subject, body) {
 }
 
 // are never shown anywhere on the site.
+
+// Member alerts (Dec 19 2026, Mat's ask): when something new is posted,
+// email every member who joined with an email, except the poster and
+// anyone who opted out. Phone-only members cannot be reached this way.
+// From address: ALERT_FROM env once dottodotdollars.com is verified in
+// Resend; until then the test sender only delivers to Mat.
+async function sendMemberAlerts(subject, body, excludeContact) {
+  try {
+    const key = process.env.RESEND_API_KEY;
+    if (!key) return;
+    const rows = await dbAll(`SELECT m.id, m.contact FROM members m
+      LEFT JOIN alert_optouts o ON o.member_id = m.id
+      WHERE o.member_id IS NULL`);
+    const seen = new Set();
+    for (const r of rows) {
+      const email = String(r.contact || '').trim().toLowerCase();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) continue;
+      if (excludeContact && email === String(excludeContact).trim().toLowerCase()) continue;
+      if (seen.has(email)) continue;
+      seen.add(email);
+      const text = body + '\n\n— Triple Thumbs Up Mindset, a community commons\nhttps://dottodotdollars.com'
+        + '\n\nStop these alerts: https://dottodotdollars.com/v1/alerts/optout?id=' + encodeURIComponent(r.id);
+      await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json', 'User-Agent': 'TTUM/1.0' },
+        body: JSON.stringify({ from: process.env.ALERT_FROM || 'onboarding@resend.dev', to: email, subject, text })
+      }).then(r2 => { if (!r2.ok) console.error('member alert failed:', r2.status); })
+        .catch(e => console.error('member alert failed:', e.message));
+    }
+  } catch (e) { console.error('member alerts failed:', e.message); }
+}
+app.get('/v1/alerts/optout', async (req, res, next) => {
+  try {
+    const id = String(req.query.id || '');
+    if (id) {
+      try { await dbRun('INSERT INTO alert_optouts (member_id, created_at) VALUES (?, ?)', [id, now()]); } catch (_) {}
+    }
+    res.type('html').send('<p style="font-family:sans-serif">You will not get commons alerts anymore. You are still a member — come by the lobby anytime: <a href="https://dottodotdollars.com/chat">dottodotdollars.com/chat</a></p>');
+  } catch (e) { next(e); }
+});
+
 const SUGGESTION_CATEGORIES = ['Jobs', 'Bulletin board', 'Bridge', 'Music', 'Fair play', 'Something else'];
 app.post('/v1/suggestions', rateLimit('suggestions'), async (req, res, next) => {
   try {
