@@ -1682,6 +1682,26 @@ function chatIpHash(req) {
   const ip = req.ip || (req.socket && req.socket.remoteAddress) || 'unknown';
   return crypto.createHash('sha256').update(String(ip)).digest('hex');
 }
+
+// Live chat stream (Server-Sent Events): one quiet open line per person,
+// server speaks only when a message lands. Instant instead of 5s polling.
+const chatClients = new Set();
+function broadcastChat(msg) {
+  const payload = 'data: ' + JSON.stringify(msg) + '\n\n';
+  for (const res of chatClients) { try { res.write(payload); } catch (e) {} }
+}
+app.get('/v1/chat/stream', (req, res) => {
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-cache',
+    'Connection': 'keep-alive',
+    'X-Accel-Buffering': 'no'
+  });
+  res.write(': connected\n\n');
+  chatClients.add(res);
+  const heartbeat = setInterval(() => { try { res.write(': ping\n\n'); } catch (e) {} }, 25000);
+  req.on('close', () => { clearInterval(heartbeat); chatClients.delete(res); });
+});
 app.get('/v1/chat/messages', async (req, res, next) => {
   try {
     const rows = await dbAll(`SELECT id, display_name, tag, is_member, text, created_at
@@ -1715,6 +1735,7 @@ app.post('/v1/chat/messages', rateLimit('chat'), async (req, res, next) => {
                   text: body.slice(0, 1000), ip_hash: ipHash, created_at: now() };
     await dbRun('INSERT INTO chat_messages (id, display_name, tag, is_member, text, ip_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
                 [row.id, row.display_name, row.tag, row.is_member, row.text, row.ip_hash, row.created_at]);
+    broadcastChat({ id: row.id, display_name: row.display_name, tag: row.tag, is_member: row.is_member, text: row.text, created_at: row.created_at });
     res.status(201).json({ ok: true, message_id: row.id });
   } catch (e) { next(e); }
 });

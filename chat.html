@@ -170,7 +170,12 @@
     }
   });
   load();
-  setInterval(load, 5000);
+  // Live stream: instant updates. Slow fallback poll in case the stream drops.
+  try {
+    var es = new EventSource('/v1/chat/stream');
+    es.onmessage = function () { load(); };
+  } catch (e) {}
+  setInterval(load, 30000);
 })();
 </script>
 </body>
