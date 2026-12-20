@@ -42,6 +42,12 @@
 <p id="status">Loading…</p>
 
 <section>
+  <h2>Master member list</h2>
+  <p>Every person who joined, and everything the site knows about them. Only you can see this page.</p>
+  <div id="members-list"></div>
+</section>
+
+<section>
   <h2>Freeze the club</h2>
   <p>Temporary lock for testing. While frozen, nobody can post a job, claim one, bid, or join. Browsing still works, and jobs already in flight can still be finished and released. You can still post while frozen — the freeze never applies to you. Flip it back off when done.</p>
   <p id="freeze-state">Checking…</p>
@@ -121,6 +127,28 @@
     var sug = data.suggestions || [];
     var bugs = data.bug_reports || [];
     var reports = data.chat_reports || [];
+    var members = data.members || [];
+    document.getElementById('members-list').innerHTML = members.length
+      ? members.map(function (m) {
+          var bits = [];
+          if (m.jobs_posted) bits.push(m.jobs_posted + ' job(s) posted');
+          if (m.jobs_claimed) bits.push(m.jobs_claimed + ' claimed');
+          if (m.jobs_completed) bits.push(m.jobs_completed + ' completed');
+          if (m.board_posts) bits.push(m.board_posts + ' board post(s)');
+          if (m.seeking_posts) bits.push(m.seeking_posts + ' seeking post(s)');
+          if (m.trade_posts) bits.push(m.trade_posts + ' trade post(s)');
+          if (m.chat_messages) bits.push(m.chat_messages + ' chat message(s)');
+          return '<div class="item">'
+            + '<p class="text">#' + m.number + ' ' + esc(m.name) + (m.tag ? ' (' + esc(m.tag) + ')' : ' (no tag)') + '</p>'
+            + '<p class="meta">' + [
+                'Contact: ' + m.contact,
+                'Joined: ' + fmtDate(m.joined_at),
+                m.last_activity ? 'Last active: ' + fmtDate(m.last_activity) : 'No activity yet',
+                bits.length ? bits.join(' · ') : ''
+              ].filter(Boolean).map(esc).join(' · ') + '</p>'
+            + '</div>';
+        }).join('')
+      : '<p class="empty">No members yet.</p>';
     document.getElementById('reports-list').innerHTML = reports.length
       ? reports.map(function (r) {
           var handled = !!r.handled_at;

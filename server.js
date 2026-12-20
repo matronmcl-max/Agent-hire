@@ -1765,7 +1765,41 @@ app.get('/v1/admin/inbox', async (req, res, next) => {
       m.text AS message_text, m.created_at AS message_created_at
       FROM chat_reports r LEFT JOIN chat_messages m ON m.id = r.message_id
       ORDER BY r.created_at DESC`);
-    res.json({ suggestions, bug_reports, chat_reports });
+    // Master member list (Mat only, key-gated): every person and
+    // everything the site knows — name, contact, tag, joined, activity.
+    const memberRows = await dbAll('SELECT id, name, contact, username, created_at FROM members ORDER BY created_at ASC');
+    const members = [];
+    for (let i = 0; i < memberRows.length; i++) {
+      const r = memberRows[i];
+      const c = String(r.contact || '').trim().toLowerCase();
+      async function count(sql, params) {
+        try { const row = await dbGet(sql, params); return row ? row.c : 0; } catch (_) { return 0; }
+      }
+      async function latest(sql, params) {
+        try { const row = await dbGet(sql, params); return row && row.t ? row.t : null; } catch (_) { return null; }
+      }
+      const byC = (t, col) => count(`SELECT COUNT(*) AS c FROM ${t} WHERE LOWER(TRIM(${col})) = ?`, [c]);
+      const byT = (t, col) => latest(`SELECT MAX(created_at) AS t FROM ${t} WHERE LOWER(TRIM(${col})) = ?`, [c]);
+      const chatWhere = "LOWER(tag) = ? AND (deleted_at IS NULL OR deleted_at = '')";
+      const tag = r.username ? String(r.username).toLowerCase() : null;
+      const [posted, claimed, completed, board, seeking, trades, chat, t1, t2, t3, t4, t5, t6] = await Promise.all([
+        byC('jobs', 'contact'), byC('claims', 'worker_contact'),
+        count('SELECT COUNT(*) AS c FROM claims WHERE LOWER(TRIM(worker_contact)) = ? AND completed = 1', [c]),
+        byC('board_posts', 'contact'), byC('seeking', 'contact'), byC('trade_posts', 'contact'),
+        tag ? count(`SELECT COUNT(*) AS c FROM chat_messages WHERE ${chatWhere}`, [tag]) : Promise.resolve(0),
+        byT('jobs', 'contact'), byT('claims', 'worker_contact'), byT('board_posts', 'contact'),
+        byT('seeking', 'contact'), byT('trade_posts', 'contact'),
+        tag ? latest(`SELECT MAX(created_at) AS t FROM chat_messages WHERE ${chatWhere}`, [tag]) : Promise.resolve(null),
+      ]);
+      members.push({
+        number: i + 1, name: r.name, contact: r.contact,
+        tag: r.username ? '@' + r.username : null, joined_at: r.created_at,
+        jobs_posted: posted, jobs_claimed: claimed, jobs_completed: completed,
+        board_posts: board, seeking_posts: seeking, trade_posts: trades, chat_messages: chat,
+        last_activity: [t1, t2, t3, t4, t5, t6].filter(Boolean).sort().pop() || null,
+      });
+    }
+    res.json({ suggestions, bug_reports, chat_reports, members });
   } catch (e) { next(e); }
 });
 // Chat moderation (key-gated, Mat only — zero tolerance, one strike):
