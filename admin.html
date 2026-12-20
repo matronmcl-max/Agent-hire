@@ -84,6 +84,24 @@
   </div>
 </details>
 
+<details open>
+  <summary>Email all members</summary>
+  <div class="inner">
+    <p>Sends to every member who joined with an email (opt-outs excluded). Edit the words, then send.</p>
+    <p><input id="bc-subject" style="width:100%;padding:10px;border-radius:8px" value="The commons is open — every website is a dot com. We're dottodotdollars.com"></p>
+    <p><textarea id="bc-body" rows="9" style="width:100%;padding:10px;border-radius:8px">Welcome to Triple Thumbs Up Mindset — a community commons. Connecting the dots to dots to see the big picture. Everything else is up to you to discover on your way here.
+
+You joined early, so here's what's new: the lobby chat is live now, and from here on you'll get an email whenever a new job or post goes up — no more having to happen to be on the site to see it.
+
+Come say hello in the lobby: https://dottodotdollars.com/chat
+See what's posted: https://dottodotdollars.com
+
+— Mat (@matron)</textarea></p>
+    <div class="actions"><button id="bc-send">Send to all email members</button></div>
+    <p id="bc-state"></p>
+  </div>
+</details>
+
 <details>
   <summary>Freeze the club</summary>
   <div class="inner">
@@ -230,6 +248,19 @@
     } catch (e) { fEl.textContent = ''; }
   }
   document.addEventListener('click', async function (e) {
+    if (e.target.id === 'bc-send') {
+      if (!confirm('Send this email to all email members?')) return;
+      var st = document.getElementById('bc-state');
+      st.textContent = 'Sending…';
+      try {
+        var br = await fetch('/v1/admin/broadcast?key=' + encodeURIComponent(key), {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ subject: document.getElementById('bc-subject').value, body: document.getElementById('bc-body').value })
+        });
+        st.textContent = br.ok ? 'Sent. Members with email have it now.' : 'Send failed — tell Mica.';
+      } catch (err) { st.textContent = 'Send failed — tell Mica.'; }
+      return;
+    }
     var freezeBtn = e.target.closest('button[data-freeze]');
     if (freezeBtn) {
       var frozen = freezeBtn.getAttribute('data-freeze') === '1';

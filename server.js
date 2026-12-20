@@ -1861,6 +1861,16 @@ app.get('/v1/admin/inbox', async (req, res, next) => {
 // A ban is by the sender's IP hash, so a banned Guest cannot just
 // re-post under a new name from the same connection.
 
+// Broadcast to all email members (Mat only, key-gated).
+app.post('/v1/admin/broadcast', async (req, res, next) => {
+  try {
+    if (!requireAdminKey(req, res)) return;
+    const { subject = '', body = '' } = req.body || {};
+    if (!String(subject).trim() || !String(body).trim()) return res.status(400).json({ error: 'subject and body are required' });
+    await sendMemberAlerts(String(subject).trim().slice(0, 160), String(body).trim().slice(0, 4000), null);
+    res.json({ ok: true });
+  } catch (e) { next(e); }
+});
 // Remove a member row (Mat only, key-gated) — for duplicates.
 app.post('/v1/admin/member/delete', async (req, res, next) => {
   try {
