@@ -118,6 +118,7 @@
   <span class="chip">Trump: <span class="gold" id="trump">—</span></span>
   <span class="chip">Your points: <span class="gold" id="points">—</span></span>
   <span class="chip">Tricks — You: <span class="gold" id="tricks-us">0</span> · Them: <span class="gold" id="tricks-them">0</span></span>
+  <span class="chip">Total score — You: <span class="gold" id="score-us">0</span> · Them: <span class="gold" id="score-them">0</span> · Hands: <span class="gold" id="hands-played">0</span></span>
 </div>
 
 <div id="message">Tap Deal to start your first training hand.</div>
@@ -299,7 +300,11 @@
     $('hint-btn').hidden = true;
     var sc = scoreContract();
     var ours = sideOf(declarer)==='NS';
-    msg((ours ? (sc.pts>0?'You made it! ':'Down. ') : (sc.pts>0?'They made it. ':'You set them! ')) + sc.text + ' Deal again?');
+    handsPlayed++;
+    if (ours) { if (sc.pts>0) totalUs += sc.pts; else totalThem += -sc.pts; }
+    else { if (sc.pts>0) totalThem += sc.pts; else totalUs += -sc.pts; }
+    renderScore();
+    msg((ours ? (sc.pts>0?'You made it! ':'Down. ') : (sc.pts>0?'They made it. ':'You set them! ')) + sc.text + ' Total: You ' + totalUs + ' — Them ' + totalThem + '. Deal again?');
     $('lesson').innerHTML = '<strong>Lesson 2 — Count the trumps.</strong> There are 13 trumps in the deck. Every time one is played, count it. When the opponents are out of trump, your long suit cards become winners. Deal a new hand and count out loud.';
   }
 
@@ -476,6 +481,15 @@
       setTimeout(maybeAi, 900);
     }, 1200);
   }
+
+  var totalUs = 0, totalThem = 0, handsPlayed = 0;
+  try { var savedScore = JSON.parse(localStorage.getItem('ttum-bridge-score')||'null'); if (savedScore){ totalUs=savedScore.us||0; totalThem=savedScore.them||0; handsPlayed=savedScore.hands||0; } } catch(e){}
+  function renderScore(){
+    $('score-us').textContent = totalUs;
+    $('score-them').textContent = totalThem;
+    $('hands-played').textContent = handsPlayed;
+    try { localStorage.setItem('ttum-bridge-score', JSON.stringify({us:totalUs,them:totalThem,hands:handsPlayed})); } catch(e){}
+  }
   function scoreContract(){
     var need = 6 + contractLevel;
     var made = sideOf(declarer)==='NS' ? tricksUs : tricksThem;
@@ -546,7 +560,7 @@
     }
   });
 
-  render();
+  render(); renderScore();
 })();
 </script>
 <script>
