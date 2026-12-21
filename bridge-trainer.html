@@ -42,6 +42,11 @@
   .deal { animation:dealIn .45s ease both; }
   .played { animation:playIn .35s ease both; }
   .winner { animation:winPulse .8s ease 2; border-color:var(--gold) !important; }
+  @keyframes bidPop { 0% { transform:scale(.6); opacity:0; } 60% { transform:scale(1.15); } 100% { transform:scale(1); opacity:1; } }
+  .bid-chip { display:inline-block; background:var(--slate); border:1px solid var(--gold); color:#fff; border-radius:999px; padding:6px 14px; margin:3px; font-weight:800; animation:bidPop .35s ease both; }
+  .bid-chip.pass { border-color:#3a4a5f; color:var(--muted); }
+  @keyframes sweep { to { transform:translateY(-40px) scale(.8); opacity:0; } }
+  .sweep { animation:sweep .5s ease both; }
   #message { text-align:center; font-size:1.1rem; font-weight:700; min-height:1.6em; margin:10px 0; color:var(--gold); }
   .actions { display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin:14px 0; }
   button.big { background:var(--slate); color:#fff; border:1px solid #3a4a5f; border-radius:999px; padding:13px 24px; font-size:1.05rem; font-weight:800; cursor:pointer; }
@@ -57,7 +62,7 @@
 <body>
 <div class="wrap">
 <header>
-  <h1>🃏 Bridge <span class="gold">Trainer</span></h1>
+  <h1>🃏 Bridge <span class="gold">— the real game</span></h1>
   <p class="sub">Learn bridge by playing — short hands, real lessons, no textbook.<br>Every website is a dot com. We're dottodotdollars.com.</p>
 </header>
 
@@ -135,10 +140,11 @@
     ['N','S'].forEach(function(seat){
       var el = $(seat==='N'?'hand-north':'hand-south');
       el.innerHTML = '';
-      var legal = (playing && turn===seat) ? legalCards(seat) : [];
+      var userControls = seat==='S' || (seat==='N' && declarer && sideOf(declarer)==='NS');
+      var legal = (playing && turn===seat && userControls) ? legalCards(seat) : [];
       hands[seat].forEach(function(c, i){
         var can = legal.indexOf(c) >= 0;
-        var d = cardEl(c, 'deal' + (can?' playable':(playing&&turn===seat?' dim':'')));
+        var d = cardEl(c, 'deal' + (can?' playable':(playing&&turn===seat&&userControls?' dim':'')));
         d.style.animationDelay = (i*0.04)+'s';
         if (can) d.addEventListener('click', function(){ playCard(seat, c); });
         el.appendChild(d);
@@ -223,9 +229,11 @@
 
   function maybeAi(){
     if (!playing || !turn) return;
-    if (turn==='E' || turn==='W'){
+    var userSeat = turn==='S' || (turn==='N' && declarer && sideOf(declarer)==='NS');
+    if (!userSeat){
       msg(NAMES[turn] + ' is thinking…');
-      setTimeout(function(){ if (playing && (turn==='E'||turn==='W')) playCard(turn, aiPick(turn)); }, 650);
+      var t = turn;
+      setTimeout(function(){ if (playing && turn===t) playCard(t, aiPick(t)); }, 650);
     } else {
       msg(turn==='S' ? 'Your play — tap a gold card.' : 'Play from North — tap a gold card.');
     }
@@ -234,53 +242,151 @@
   function finish(){
     playing = false; turn = null; render();
     $('hint-btn').hidden = true;
-    var need = 6 + contractLevel;
-    if (tricksUs >= need) msg('Contract made! ' + contractLevel + trump + ' with ' + tricksUs + ' tricks' + (tricksUs>need ? ' — ' + (tricksUs-need) + ' overtrick' + (tricksUs-need>1?'s':'') + '. Next time, bid one more.' : ', right on the number. Well bid.') + ' Deal again?');
-    else msg('Down ' + (need-tricksUs) + ' in ' + contractLevel + trump + ' — ' + tricksUs + ' tricks. That is the bidding lesson: count points AND the fit before you stretch. Deal again?');
+    var sc = scoreContract();
+    var ours = sideOf(declarer)==='NS';
+    msg((ours ? (sc.pts>0?'You made it! ':'Down. ') : (sc.pts>0?'They made it. ':'You set them! ')) + sc.text + ' Deal again?');
     $('lesson').innerHTML = '<strong>Lesson 2 — Count the trumps.</strong> There are 13 trumps in the deck. Every time one is played, count it. When the opponents are out of trump, your long suit cards become winners. Deal a new hand and count out loud.';
   }
 
 
+
   function suitLen(h,s){ return h.filter(function(c){ return c.s===s; }).length; }
-  function showBidding(fitLen){
-    var pts = points(hands.S), npts = points(hands.N);
-    var box = $('bidbox'); box.hidden = false;
-    var shape = SUITS.map(function(s){ return s + suitLen(hands.S,s); }).join('  ');
-    var explain = '<strong>The bidding.</strong> Your hand: <strong>' + pts + ' points</strong>, shape ' + shape + '. ';
-    if (pts >= 12) explain += '12+ points — you have an <strong>opening hand</strong>. Open your longest suit. ';
-    else if (pts >= 6) explain += 'Under 12, so you would not open — but 6+ points is enough to <strong>respond</strong> to partner. ';
-    else explain += 'Under 6 points — in real bridge you would mostly <strong>pass</strong> and let partner drive. ';
-    explain += 'Your longest suit is <strong>' + trump + '</strong> and North holds ' + suitLen(hands.N,trump) + ' of them — together ' + fitLen + (fitLen>=8 ? ', an <strong>8-card fit</strong>. That is what you are looking for.' : '. Under 8 is a thin fit — bid carefully.');
-    explain += '<br><br><strong>No Trump (NT)</strong> means no suit is trump at all — the highest card of the suit led always wins, and nobody can ruff. NT is for balanced hands with stoppers (Ace/King/Queen) in every suit and lots of points: about <strong>25+ combined points makes 3NT</strong>, which is game. Without trump control, a long enemy suit can run you over, so NT wants strength everywhere.';
-    explain += '<br><br>Pick your contract. Remember: level 1 = 7 tricks, level 2 = 8, level 3 = 9, level 4 = 10 (game in a major suit).';
-    box.innerHTML = explain + '<div class="actions" id="bid-btns"></div>';
-    var btns = $('bid-btns');
-    [1,2,3,4].forEach(function(level){
-      var b = document.createElement('button');
-      b.className = 'big' + (level===1?' gold-btn':'');
-      b.textContent = level + trump + ' (' + (6+level) + ' tricks)';
-      b.addEventListener('click', function(){ startPlay(level, pts, npts, false); });
-      btns.appendChild(b);
-    });
-    [1,2,3].forEach(function(level){
-      var b = document.createElement('button');
-      b.className = 'big';
-      b.textContent = level + 'NT (' + (6+level) + ' tricks, no trump)';
-      b.addEventListener('click', function(){ startPlay(level, pts, npts, true); });
-      btns.appendChild(b);
-    });
-    msg('Study your cards, then bid your contract in the gold box above.');
-    box.scrollIntoView({behavior:'smooth', block:'center'});
+  var STRAINS = ['♣','♦','♥','♠','NT'];
+  var auction = [], dealer = 'S', contract = null, declarer = null;
+  function bidValue(level, strain){ return level*10 + STRAINS.indexOf(strain); }
+  function lastBid(){
+    for (var i=auction.length-1;i>=0;i--) if (auction[i].level) return auction[i];
+    return null;
   }
-  function startPlay(level, pts, npts, noTrump){
-    contractLevel = level;
-    if (noTrump) trump = 'NT';
-    $('bidbox').hidden = true;
-    playing = true; leader = 'W'; turn = 'W';
-    $('hint-btn').hidden = false;
-    render();
-    msg('Contract: ' + level + trump + ' — win ' + (6+level) + ' tricks. (You ' + pts + ' pts, North ' + npts + '.)' + (noTrump ? ' No trump — highest card of the suit led wins.' : '') + ' West leads…');
-    setTimeout(maybeAi, 900);
+  function partnerOf(seat){ return {N:'S',S:'N',E:'W',W:'E'}[seat]; }
+  function sideOf(seat){ return (seat==='N'||seat==='S') ? 'NS' : 'EW'; }
+  function aiBid(seat){
+    var h = hands[seat], pts = points(h);
+    var partner = partnerOf(seat);
+    var partnerBid = null, myLast = null;
+    auction.forEach(function(b){ if (b.seat===partner && b.level) partnerBid=b; if (b.seat===seat && b.level) myLast=b; });
+    var lb = lastBid();
+    var longest = SUITS.slice().sort(function(x,y){ return suitLen(h,y)-suitLen(h,x); })[0];
+    var balanced = SUITS.every(function(s){ var n=suitLen(h,s); return n>=2 && n<=5; });
+    function tryBid(level, strain){
+      if (level>7) return null;
+      if (lb && bidValue(level,strain) <= bidValue(lb.level,lb.strain)) return null;
+      return {seat:seat, level:level, strain:strain};
+    }
+    // Opening
+    if (!lb){
+      if (pts >= 15 && pts <= 17 && balanced) return tryBid(1,'NT');
+      if (pts >= 12) return tryBid(1, longest);
+      return {seat:seat, pass:true};
+    }
+    // Responding to partner / raising
+    if (partnerBid && sideOf(lb.seat)===sideOf(seat)){
+      var fit = partnerBid.strain!=='NT' ? suitLen(h, partnerBid.strain) : 0;
+      var combined = pts + 13; // assume partner ~13
+      if (partnerBid.strain==='NT'){
+        if (pts >= 10) return tryBid(3,'NT') || {seat:seat,pass:true};
+        if (pts >= 8) return tryBid(2,'NT') || {seat:seat,pass:true};
+        return {seat:seat,pass:true};
+      }
+      if (fit >= 3){
+        var target = combined>=26 ? 4 : combined>=23 ? 3 : 2;
+        if ((partnerBid.strain==='♣'||partnerBid.strain==='♦') && combined>=25 && balanced) return tryBid(3,'NT') || {seat:seat,pass:true};
+        return tryBid(Math.max(target, lb.level), partnerBid.strain) || {seat:seat,pass:true};
+      }
+      if (pts >= 6 && !myLast){
+        if (balanced && pts>=8) return tryBid(lb.level,'NT') || tryBid(lb.level+1,'NT') || {seat:seat,pass:true};
+        return tryBid(lb.level, longest) || tryBid(lb.level+1, longest) || {seat:seat,pass:true};
+      }
+      return {seat:seat,pass:true};
+    }
+    // Overcall / compete
+    if (pts >= 13 && suitLen(h,longest) >= 5){
+      return tryBid(lb.level, longest) || tryBid(lb.level+1, longest) || {seat:seat,pass:true};
+    }
+    if (pts >= 15 && balanced) return tryBid(lb.level,'NT') || tryBid(lb.level+1,'NT') || {seat:seat,pass:true};
+    return {seat:seat,pass:true};
+  }
+  function auctionOver(){
+    if (auction.length < 4) return false;
+    var last3 = auction.slice(-3);
+    return last3.every(function(b){ return b.pass; }) && !!lastBid() ||
+           (auction.length===4 && auction.every(function(b){ return b.pass; }));
+  }
+  function renderAuction(){
+    var box = $('bidbox'); box.hidden = false;
+    var html = '<strong>The auction</strong> — dealer ' + NAMES[dealer] + '. Bids climb ♣ ♦ ♥ ♠ NT; each bid must beat the last. Three passes end it.<br>';
+    auction.forEach(function(b){
+      html += '<span class="bid-chip' + (b.pass?' pass':'') + '">' + NAMES[b.seat] + ': ' + (b.pass ? 'Pass' : b.level + b.strain) + '</span>';
+    });
+    html += '<div class="actions" id="bid-btns"></div>';
+    box.innerHTML = html;
+  }
+  function nextBidder(){
+    if (auctionOver()) return finishAuction();
+    var seat = auction.length ? ORDER[(ORDER.indexOf(auction[auction.length-1].seat)+1)%4] : dealer;
+    renderAuction();
+    if (seat === 'S'){
+      var lb = lastBid();
+      var btns = $('bid-btns');
+      var pts = points(hands.S);
+      var hint = document.createElement('div');
+      hint.style.width='100%'; hint.style.textAlign='center';
+      hint.innerHTML = 'Your hand: <strong>' + pts + ' points</strong>, shape ' + SUITS.map(function(s){ return s+suitLen(hands.S,s); }).join(' ') + '. ' +
+        (pts>=12 ? 'Opening strength.' : pts>=6 ? 'Responding strength.' : 'Weak — pass unless partner drives.');
+      btns.appendChild(hint);
+      var pass = document.createElement('button'); pass.className='big'; pass.textContent='Pass';
+      pass.addEventListener('click', function(){ auction.push({seat:'S',pass:true}); nextBidder(); });
+      btns.appendChild(pass);
+      STRAINS.forEach(function(strain){
+        var level = lb ? lb.level : 1;
+        if (lb && bidValue(level,strain) <= bidValue(lb.level,lb.strain)) level++;
+        if (level > 7) return;
+        var b = document.createElement('button'); b.className='big';
+        b.textContent = level + strain;
+        b.addEventListener('click', function(){ auction.push({seat:'S',level:level,strain:strain}); nextBidder(); });
+        btns.appendChild(b);
+      });
+      msg('Your bid, Mat.');
+      $('bidbox').scrollIntoView({behavior:'smooth', block:'center'});
+    } else {
+      msg(NAMES[seat] + ' is bidding…');
+      setTimeout(function(){ auction.push(aiBid(seat)); nextBidder(); }, 700);
+    }
+  }
+  function finishAuction(){
+    renderAuction();
+    var lb = lastBid();
+    if (!lb){ msg('Passed out — nobody had a bid. Deal again.'); return; }
+    contract = lb;
+    // Declarer: first on the winning side to bid the strain.
+    declarer = auction.filter(function(b){ return b.level && b.strain===lb.strain && sideOf(b.seat)===sideOf(lb.seat); })[0].seat;
+    trump = lb.strain;
+    contractLevel = lb.level;
+    setTimeout(function(){
+      $('bidbox').hidden = true;
+      playing = true;
+      leader = ORDER[(ORDER.indexOf(declarer)+1)%4];
+      turn = leader;
+      $('hint-btn').hidden = false;
+      render();
+      msg('Contract: ' + lb.level + lb.strain + ' by ' + NAMES[declarer] + ' — ' + (sideOf(declarer)==='NS' ? 'your side needs ' : 'they need ') + (6+lb.level) + ' tricks. ' + NAMES[leader] + ' leads…');
+      setTimeout(maybeAi, 900);
+    }, 1200);
+  }
+  function scoreContract(){
+    var need = 6 + contractLevel;
+    var made = sideOf(declarer)==='NS' ? tricksUs : tricksThem;
+    var strain = contract.strain;
+    if (made < need) return {text:'Down ' + (need-made) + ' — defenders score ' + (50*(need-made)) + '.', pts:-50*(need-made)};
+    var per = (strain==='♥'||strain==='♠') ? 30 : 20;
+    var trickScore = contractLevel*per + (strain==='NT' ? 10 : 0);
+    var over = made - need;
+    var overScore = over * (strain==='NT' ? 30 : per);
+    var bonus = trickScore >= 100 ? 300 : 50;
+    if (contractLevel === 6) bonus += 500;
+    if (contractLevel === 7) bonus += 1000;
+    var total = trickScore + overScore + bonus;
+    return {text:'Made ' + contractLevel + strain + (over?' +'+over:'') + ' — ' + total + ' points (' + trickScore + ' tricks + ' + bonus + ' bonus' + (over?' + '+overScore+' overtricks':'') + ').', pts:total};
   }
   function deal(){
     var deck = [];
@@ -294,12 +400,14 @@
       var len = hands.N.concat(hands.S).filter(function(c){ return c.s===s; }).length;
       if (len > bestLen){ bestLen = len; bestSuit = s; }
     });
-    trump = bestSuit;
+    trump = null;
     trick = []; tricksUs = 0; tricksThem = 0; playing = false; turn = null;
+    auction = []; contract = null; declarer = null;
+    dealer = ORDER[Math.floor(Math.random()*4)];
     $('hint-btn').hidden = true;
     $('deal-btn').textContent = 'Deal a new hand';
     render();
-    showBidding(bestLen);
+    nextBidder();
   }
 
   $('deal-btn').addEventListener('click', deal);
