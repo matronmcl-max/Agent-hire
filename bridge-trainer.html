@@ -502,7 +502,7 @@
     { title:'Legend of the Commons', goal:'Keep the table. Defend your legend.', text:'They tell it in the lobby now: the night Mat sat down with nothing and the table never emptied again. Every hand from here is history. Deal, legend.' }
   ];
   function renderStory(){
-    var idx = totalUs>=1000?4 : totalUs>=500?3 : totalUs>=200?2 : handsPlayed>=1?1 : 0;
+    var idx = totalUs>=1000?4 : totalUs>=500?3 : totalUs>=200?2 : totalUs>0?1 : 0;
     var ch = CHAPTERS[idx];
     $('story').innerHTML = '<div class="chapter">Story Mode · Chapter ' + (idx+1) + ' of ' + CHAPTERS.length + '</div><h2>' + ch.title + '</h2><p>' + ch.text + '</p><p class="goal">Goal: ' + ch.goal + ' &nbsp;·&nbsp; Your total: ' + totalUs + '</p>';
   }
