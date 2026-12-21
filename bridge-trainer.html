@@ -107,6 +107,7 @@
 <div class="actions">
   <button class="big gold-btn" id="deal-btn">Deal a hand</button>
   <button class="big" id="hint-btn" hidden>Hint</button>
+  <button class="big" id="sound-btn">Sound: On</button>
 </div>
 
 <div class="how">
@@ -223,6 +224,7 @@
 
   function playCard(seat, card){
     if (!playing || turn !== seat) return;
+    sfx('play');
     hands[seat].splice(hands[seat].indexOf(card), 1);
     trick.push({ seat:seat, card:card });
     advance();
@@ -233,7 +235,7 @@
       var win = trickWinner(); win.winner = true;
       if (win.seat==='N' || win.seat==='S') tricksUs++; else tricksThem++;
       turn = null; render();
-      say(win.seat,'win'); if (win.seat!=='S') say(partnerOf(win.seat)==='S'?'N':partnerOf(win.seat),'lose');
+      sfx(sideOf(win.seat)==='NS'?'win':'lose'); say(win.seat,'win'); if (win.seat!=='S') say(partnerOf(win.seat)==='S'?'N':partnerOf(win.seat),'lose');
       msg(NAMES[win.seat] + ' wins the trick' + (win.card.s===trump && trick[0].card.s!==trump ? ' with a trump!' : '.'));
       setTimeout(function(){
         trick = [];
@@ -272,6 +274,30 @@
 
 
 
+
+  var audioCtx = null, soundOn = true;
+  function tone(freq, dur, type, vol, when){
+    if (!soundOn) return;
+    try {
+      audioCtx = audioCtx || new (window.AudioContext||window.webkitAudioContext)();
+      var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = type||'sine'; o.frequency.value = freq;
+      var t = audioCtx.currentTime + (when||0);
+      g.gain.setValueAtTime(vol||0.12, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(t); o.stop(t + dur);
+    } catch(e){}
+  }
+  function sfx(kind){
+    if (kind==='deal'){ for (var i=0;i<6;i++) tone(500+Math.random()*300, .06, 'triangle', .05, i*.07); }
+    else if (kind==='play'){ tone(220, .09, 'square', .06); tone(660, .07, 'triangle', .08, .02); }
+    else if (kind==='bid'){ tone(880, .12, 'sine', .1); }
+    else if (kind==='pass'){ tone(330, .15, 'sine', .06); }
+    else if (kind==='win'){ [523,659,784].forEach(function(f,i){ tone(f,.18,'triangle',.1,i*.09); }); }
+    else if (kind==='lose'){ [392,330].forEach(function(f,i){ tone(f,.2,'sine',.08,i*.12); }); }
+    else if (kind==='contract'){ [440,554,659,880].forEach(function(f,i){ tone(f,.25,'triangle',.11,i*.11); }); }
+  }
   var LINES = {
     W: { bid:["Yeehaw, let's ride.","Fortune favors the bold.","I didn't come to pass."], pass:["Even I know when to fold.","Pass — this time."], win:["That's how it's done!","Mine."], lose:["Well, shoot.","Lucky."] },
     N: { bid:["By the numbers.","Trust the count."], pass:["Nothing to say yet.","Patience."], win:["Counted and collected.","As planned."], lose:["Noted. Adjusting."] },
@@ -377,7 +403,7 @@
         (pts>=12 ? 'Opening strength.' : pts>=6 ? 'Responding strength.' : 'Weak — pass unless partner drives.');
       btns.appendChild(hint);
       var pass = document.createElement('button'); pass.className='big'; pass.textContent='Pass';
-      pass.addEventListener('click', function(){ auction.push({seat:'S',pass:true}); nextBidder(); });
+      pass.addEventListener('click', function(){ sfx('pass'); auction.push({seat:'S',pass:true}); nextBidder(); });
       btns.appendChild(pass);
       STRAINS.forEach(function(strain){
         var level = lb ? lb.level : 1;
@@ -385,7 +411,7 @@
         if (level > 7) return;
         var b = document.createElement('button'); b.className='big';
         b.textContent = level + strain;
-        b.addEventListener('click', function(){ auction.push({seat:'S',level:level,strain:strain}); nextBidder(); });
+        b.addEventListener('click', function(){ sfx('bid'); auction.push({seat:'S',level:level,strain:strain}); nextBidder(); });
         btns.appendChild(b);
       });
       setActive(null);
@@ -394,7 +420,7 @@
     } else {
       msg(NAMES[seat] + ' is bidding…');
       setActive(seat);
-      setTimeout(function(){ var b=aiBid(seat); auction.push(b); say(seat, b.pass?'pass':'bid'); nextBidder(); }, 700);
+      setTimeout(function(){ var b=aiBid(seat); auction.push(b); say(seat, b.pass?'pass':'bid'); sfx(b.pass?'pass':'bid'); nextBidder(); }, 700);
     }
   }
   function finishAuction(){
@@ -413,6 +439,7 @@
       turn = leader;
       $('hint-btn').hidden = false;
       render();
+      sfx('contract');
       msg('Contract: ' + lb.level + lb.strain + ' by ' + NAMES[declarer] + ' — ' + (sideOf(declarer)==='NS' ? 'your side needs ' : 'they need ') + (6+lb.level) + ' tricks. ' + NAMES[leader] + ' leads…');
       setTimeout(maybeAi, 900);
     }, 1200);
@@ -433,6 +460,7 @@
     return {text:'Made ' + contractLevel + strain + (over?' +'+over:'') + ' — ' + total + ' points (' + trickScore + ' tricks + ' + bonus + ' bonus' + (over?' + '+overScore+' overtricks':'') + ').', pts:total};
   }
   function deal(){
+    sfx('deal');
     var deck = [];
     SUITS.forEach(function(s){ RANKS.forEach(function(r){ deck.push({s:s,r:r}); }); });
     for (var i=deck.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var t=deck[i]; deck[i]=deck[j]; deck[j]=t; }
@@ -455,6 +483,7 @@
   }
 
   $('deal-btn').addEventListener('click', deal);
+  $('sound-btn').addEventListener('click', function(){ soundOn = !soundOn; this.textContent = 'Sound: ' + (soundOn?'On':'Off'); if (soundOn) sfx('bid'); });
   $('hint-btn').addEventListener('click', function(){
     if (!playing || (turn!=='S' && turn!=='N')) { msg('Hint comes when it is your play.'); return; }
     var seat = turn, legal = legalCards(seat);
