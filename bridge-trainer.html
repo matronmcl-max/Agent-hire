@@ -99,6 +99,7 @@
   .story h2 { font-size:1.5rem; margin:4px 0 8px; }
   .story p { color:#efe8ff; margin:8px 0; }
   .story .goal { background:rgba(242,201,76,.14); border:1px solid var(--gold); border-radius:10px; padding:8px 12px; font-weight:700; }
+  .card.back { background:repeating-linear-gradient(45deg,#4a256e 0 6px,#6b3fa0 6px 12px); border-color:var(--gold); }
 </style>
 </head>
 <body>
@@ -205,9 +206,10 @@
       el.innerHTML = '';
       var userControls = seat==='S' || (seat==='N' && declarer && sideOf(declarer)==='NS');
       var legal = (playing && turn===seat && userControls) ? legalCards(seat) : [];
+      var faceDown = seat==='N' && !(contract && !contract.passedOut && declarer && sideOf(declarer)==='NS');
       hands[seat].forEach(function(c, i){
         var can = legal.indexOf(c) >= 0;
-        var d = cardEl(c, 'deal' + (can?' playable':(playing&&turn===seat&&userControls?' dim':'')));
+        var d = faceDown ? cardEl({r:'',s:''}, 'deal back') : cardEl(c, 'deal' + (can?' playable':(playing&&turn===seat&&userControls?' dim':'')));
         d.style.animationDelay = (i*0.07)+'s';
         if (can) d.addEventListener('click', function(){ playCard(seat, c); });
         el.appendChild(d);
@@ -221,10 +223,10 @@
       slot.appendChild(who); t.appendChild(slot);
     });
     $('contract').textContent = contract ? (contract.passedOut ? 'passed out — no contract' : contract.level + contract.strain + ' by ' + NAMES[declarer] + ' · need ' + (6+contract.level) + ' tricks') : 'bidding…';
-    $('points').textContent = hands.S.length ? points(hands.S) + ' (North ' + points(hands.N) + ')' : '—';
+    $('points').textContent = hands.S.length ? points(hands.S) : '—';
     $('tricks-us').textContent = tricksUs;
     $('tricks-them').textContent = tricksThem;
-    $('label-north').innerHTML = 'North — your partner (dummy)' + (turn==='N' ? ' <span class="turn">· your play</span>' : '');
+    $('label-north').innerHTML = ((contract && !contract.passedOut && declarer && sideOf(declarer)==='NS') ? 'North — your partner (dummy, you play both)' : 'North — your partner (cards hidden)') + (turn==='N' ? ' <span class="turn">· your play</span>' : '');
     $('label-south').innerHTML = 'South — you' + (turn==='S' ? ' <span class="turn">· your play</span>' : '');
   }
 
