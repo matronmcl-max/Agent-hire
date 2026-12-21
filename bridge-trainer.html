@@ -19,11 +19,11 @@
   .scorebar { display:flex; gap:10px; flex-wrap:wrap; justify-content:center; margin:12px 0; }
   .chip { background:var(--slate); border:1px solid #3a4a5f; border-radius:999px; padding:8px 16px; font-weight:700; }
   .chip .gold { color:var(--gold); }
-  .table { background:#2a1545; border:3px solid var(--border); border-radius:20px; padding:16px 10px; margin:14px 0; }
+  .table { background:radial-gradient(ellipse at center,#3d6b35 0%,#2c5226 55%,#1e3a1a 100%); border:6px solid #6b4423; box-shadow:inset 0 0 60px rgba(0,0,0,.55), 0 10px 30px rgba(0,0,0,.4); border-radius:28px; padding:16px 10px; margin:14px 0; }
   .seat-label { text-align:center; color:var(--muted); font-weight:700; font-size:.9rem; margin:6px 0; }
   .seat-label .turn { color:var(--gold); }
   .hand { display:flex; flex-wrap:wrap; justify-content:center; gap:5px; min-height:64px; }
-  .pcard { width:46px; height:64px; border-radius:8px; background:#fff; color:#1a1a2e; font-weight:800; font-size:1.05rem;
+  .pcard { width:46px; height:64px; border-radius:8px; background:linear-gradient(145deg,#ffffff,#eef0f6); color:#1a1a2e; box-shadow:0 4px 10px rgba(0,0,0,.45), inset 0 0 0 1px #d8dce8; font-weight:800; font-size:1.05rem;
            display:flex; flex-direction:column; align-items:center; justify-content:center; border:2px solid #ccc;
            transition:transform .25s ease, box-shadow .25s ease; user-select:none; }
   .pcard.red { color:#c0392b; }
@@ -61,7 +61,8 @@
   .players { display:flex; justify-content:space-between; gap:8px; margin:10px 0; }
   .player { flex:1; text-align:center; background:var(--card); border:2px solid var(--border); border-radius:16px; padding:10px 6px; position:relative; transition:border-color .3s, transform .3s; }
   .player.active { border-color:var(--gold); transform:scale(1.04); }
-  .player .face { font-size:2.6rem; line-height:1.1; display:inline-block; animation:bob 2.4s ease-in-out infinite; }
+  .player .face { width:92px; height:92px; display:inline-block; animation:bob 2.4s ease-in-out infinite; filter:drop-shadow(0 6px 8px rgba(0,0,0,.45)); }
+  .player .face svg { width:100%; height:100%; }
   .player .pname { font-weight:800; font-size:.95rem; }
   .player .ptrait { color:var(--muted); font-size:.78rem; }
   .player .bubble { background:#fff; color:#222d3a; border-radius:12px; padding:6px 9px; font-size:.82rem; font-weight:700; margin-top:7px; min-height:2.2em; animation:bidPop .4s ease both; }
@@ -114,9 +115,9 @@
 
 
 <div class="players">
-  <div class="player" id="player-W"><span class="face">🤠</span><div class="pname">Wild Wes</div><div class="ptrait">West · bids brave, bluffs bigger</div><div class="bubble" id="bubble-W">Deal 'em, partner.</div></div>
-  <div class="player" id="player-N"><span class="face">🦉</span><div class="pname">Steady Stella</div><div class="ptrait">North · your partner, counts everything</div><div class="bubble" id="bubble-N">I've got your back, Mat.</div></div>
-  <div class="player" id="player-E"><span class="face">🎩</span><div class="pname">Professor Primm</div><div class="ptrait">East · by the book, always</div><div class="bubble" id="bubble-E">Proper bidding, if you please.</div></div>
+  <div class="player" id="player-W"><span class="face"><svg viewBox="0 0 100 100"><defs><radialGradient id="skinW" cx="40%" cy="35%"><stop offset="0%" stop-color="#f2c49b"/><stop offset="100%" stop-color="#c98a5a"/></radialGradient><linearGradient id="hatW" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#8a5a2b"/><stop offset="100%" stop-color="#5d3a17"/></linearGradient></defs><circle cx="50" cy="56" r="30" fill="url(#skinW)"/><ellipse cx="50" cy="34" rx="46" ry="10" fill="url(#hatW)"/><path d="M28 34 Q30 8 50 8 Q70 8 72 34 Z" fill="url(#hatW)"/><rect x="28" y="28" width="44" height="7" fill="#3a2410"/><circle cx="39" cy="54" r="3.4" fill="#241a12"/><circle cx="61" cy="54" r="3.4" fill="#241a12"/><path d="M34 46 Q39 43 44 46 M56 46 Q61 43 66 46" stroke="#4a2f18" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M38 72 Q50 80 62 72" stroke="#7a3b1e" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M30 82 Q50 92 70 82 L74 100 L26 100 Z" fill="#a33b2e"/><path d="M44 86 L50 96 L56 86" fill="#f2c94c"/></svg></span><div class="pname">Wild Wes</div><div class="ptrait">West · bids brave, bluffs bigger</div><div class="bubble" id="bubble-W">Deal 'em, partner.</div></div>
+  <div class="player" id="player-N"><span class="face"><svg viewBox="0 0 100 100"><defs><radialGradient id="owlB" cx="40%" cy="30%"><stop offset="0%" stop-color="#9a7bc8"/><stop offset="100%" stop-color="#5b3a8a"/></radialGradient></defs><ellipse cx="50" cy="54" rx="34" ry="40" fill="url(#owlB)"/><path d="M22 26 L34 12 L40 28 Z M78 26 L66 12 L60 28 Z" fill="#4a256e"/><ellipse cx="50" cy="68" rx="20" ry="22" fill="#e8dcff"/><circle cx="37" cy="44" r="12" fill="#fff"/><circle cx="63" cy="44" r="12" fill="#fff"/><circle cx="37" cy="44" r="5.5" fill="#241a12"/><circle cx="63" cy="44" r="5.5" fill="#241a12"/><circle cx="39" cy="42" r="1.8" fill="#fff"/><circle cx="65" cy="42" r="1.8" fill="#fff"/><path d="M44 56 L56 56 L50 64 Z" fill="#f2c94c"/><path d="M34 76 Q50 84 66 76" stroke="#b79ae0" stroke-width="2.4" fill="none"/></svg></span><div class="pname">Steady Stella</div><div class="ptrait">North · your partner, counts everything</div><div class="bubble" id="bubble-N">I've got your back, Mat.</div></div>
+  <div class="player" id="player-E"><span class="face"><svg viewBox="0 0 100 100"><defs><radialGradient id="skinP" cx="40%" cy="35%"><stop offset="0%" stop-color="#f6d7b8"/><stop offset="100%" stop-color="#d9a878"/></radialGradient><linearGradient id="hatP" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#3a3f4a"/><stop offset="100%" stop-color="#14171e"/></linearGradient></defs><circle cx="50" cy="58" r="29" fill="url(#skinP)"/><rect x="30" y="6" width="40" height="34" rx="3" fill="url(#hatP)"/><ellipse cx="50" cy="42" rx="44" ry="8" fill="url(#hatP)"/><rect x="30" y="34" width="40" height="7" fill="#f2c94c"/><circle cx="39" cy="58" r="8" fill="none" stroke="#222d3a" stroke-width="2.2"/><circle cx="61" cy="58" r="8" fill="none" stroke="#222d3a" stroke-width="2.2"/><path d="M47 58 L53 58" stroke="#222d3a" stroke-width="2.2"/><circle cx="39" cy="58" r="2.6" fill="#241a12"/><circle cx="61" cy="58" r="2.6" fill="#241a12"/><path d="M42 76 Q50 79 58 76" stroke="#7a3b1e" stroke-width="2.6" fill="none" stroke-linecap="round"/><path d="M28 86 Q50 94 72 86 L76 100 L24 100 Z" fill="#222d3a"/><path d="M46 88 L50 98 L54 88" fill="#fff"/></svg></span><div class="pname">Professor Primm</div><div class="ptrait">East · by the book, always</div><div class="bubble" id="bubble-E">Proper bidding, if you please.</div></div>
 </div>
 <div class="table">
   <div class="seat-label" id="label-north">North — your partner (dummy)</div>
