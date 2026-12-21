@@ -261,7 +261,8 @@
       b.addEventListener('click', function(){ startPlay(level, pts, npts); });
       btns.appendChild(b);
     });
-    msg('Study your cards, then bid your contract.');
+    msg('Study your cards, then bid your contract in the gold box above.');
+    box.scrollIntoView({behavior:'smooth', block:'center'});
   }
   function startPlay(level, pts, npts){
     contractLevel = level;
