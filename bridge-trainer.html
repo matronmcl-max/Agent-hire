@@ -92,6 +92,13 @@
   .pcard.small .pip { font-size:1rem; }
   .table { background-image:radial-gradient(ellipse at center,#41753a 0%,#2c5226 55%,#1c3618 100%), repeating-linear-gradient(45deg,rgba(255,255,255,.02) 0 3px,transparent 3px 6px); background-blend-mode:overlay; }
   .player { background:linear-gradient(160deg,#45236e,#2e1749); box-shadow:0 8px 20px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.12); }
+
+  body { background:linear-gradient(rgba(42,21,69,.88),rgba(42,21,69,.94)), url('/images/cardroom.webp') center top/cover fixed; }
+  .story { background:linear-gradient(160deg,rgba(58,29,90,.96),rgba(34,20,56,.96)); border:2px solid var(--gold); border-radius:18px; padding:18px 20px; margin:16px 0; box-shadow:0 12px 32px rgba(0,0,0,.5); }
+  .story .chapter { color:var(--gold); font-weight:800; letter-spacing:2px; text-transform:uppercase; font-size:.8rem; }
+  .story h2 { font-size:1.5rem; margin:4px 0 8px; }
+  .story p { color:#efe8ff; margin:8px 0; }
+  .story .goal { background:rgba(242,201,76,.14); border:1px solid var(--gold); border-radius:10px; padding:8px 12px; font-weight:700; }
 </style>
 </head>
 <body>
@@ -111,6 +118,8 @@
 <div id="music-player-wrap" class="music-hidden"><div id="music-player"></div></div>
 
 
+
+<div class="story" id="story"></div>
 <div class="lesson" id="lesson"><strong>Lesson 1 — Bid what your cards say.</strong> Count points: Ace 4, King 3, Queen 2, Jack 1. <strong>12+ points</strong> opens the bidding. A bid like <strong>3♠</strong> promises to win <strong>9 tricks</strong> (the first 6 are the "book" — every level adds one) with spades as trump. You want an <strong>8-card fit</strong> between you and partner in trump. Deal a hand and the bidding box will walk you through your cards.</div>
 <div class="lesson" id="bidbox" hidden></div>
 
@@ -484,11 +493,25 @@
 
   var totalUs = 0, totalThem = 0, handsPlayed = 0;
   try { var savedScore = JSON.parse(localStorage.getItem('ttum-bridge-score')||'null'); if (savedScore){ totalUs=savedScore.us||0; totalThem=savedScore.them||0; handsPlayed=savedScore.hands||0; } } catch(e){}
+
+  var CHAPTERS = [
+    { title:'The Card Room', goal:'Win your first hand.', text:'Rain on the window, smoke in the lamplight. You pushed open the door of the commons card room with nothing but nerve. Steady Stella looked up from the table. "Sit, Mat. Wes has been waiting to take your money, and the Professor has been waiting to correct your bidding."' },
+    { title:'Wes Tests You', goal:'Reach 200 total points.', text:'Wild Wes grinned around his cigar. "New blood bids brave or goes home." Every hand you win, his grin gets thinner. He respects only one language: points on the board.' },
+    { title:'The Professor\'s Examination', goal:'Reach 500 total points.', text:'Professor Primm adjusted his monocle. "Culbertson would have questions. I intend to ask them all." His bidding is a textbook with teeth — outscore him and the room starts whispering your name.' },
+    { title:'Stella\'s Trust', goal:'Reach 1000 total points.', text:'Stella dealt in silence, then slid you the good chair. "You count now," she said. "Partners who count get trusted with the big hands." The room is yours to lose.' },
+    { title:'Legend of the Commons', goal:'Keep the table. Defend your legend.', text:'They tell it in the lobby now: the night Mat sat down with nothing and the table never emptied again. Every hand from here is history. Deal, legend.' }
+  ];
+  function renderStory(){
+    var idx = totalUs>=1000?4 : totalUs>=500?3 : totalUs>=200?2 : handsPlayed>=1?1 : 0;
+    var ch = CHAPTERS[idx];
+    $('story').innerHTML = '<div class="chapter">Story Mode · Chapter ' + (idx+1) + ' of ' + CHAPTERS.length + '</div><h2>' + ch.title + '</h2><p>' + ch.text + '</p><p class="goal">Goal: ' + ch.goal + ' &nbsp;·&nbsp; Your total: ' + totalUs + '</p>';
+  }
   function renderScore(){
     $('score-us').textContent = totalUs;
     $('score-them').textContent = totalThem;
     $('hands-played').textContent = handsPlayed;
     try { localStorage.setItem('ttum-bridge-score', JSON.stringify({us:totalUs,them:totalThem,hands:handsPlayed})); } catch(e){}
+    renderStory();
   }
   function scoreContract(){
     var need = 6 + contractLevel;
