@@ -446,7 +446,8 @@
       var pts = points(hands.S);
       var hint = document.createElement('div');
       hint.style.width='100%'; hint.style.textAlign='center';
-      hint.innerHTML = 'Your hand: <strong>' + pts + ' points</strong>, shape ' + SUITS.map(function(s){ return s+suitLen(hands.S,s); }).join(' ') + '. ' +
+      var honors = hands.S.filter(function(c){ return HCP[c.r]>0; }).map(function(c){ return c.r+c.s+'='+HCP[c.r]; }).join(' + ') || 'no honor cards';
+      hint.innerHTML = 'Your points, counted for you: ' + honors + ' = <strong>' + pts + ' points</strong>. Shape ' + SUITS.map(function(s){ return s+suitLen(hands.S,s); }).join(' ') + '. ' +
         (pts>=12 ? 'Opening strength.' : pts>=6 ? 'Responding strength.' : 'Weak — pass unless partner drives.');
       btns.appendChild(hint);
       var pass = document.createElement('button'); pass.className='big'; pass.textContent='Pass';
