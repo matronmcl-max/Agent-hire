@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bridge Trainer — Triple Thumbs Up Mindset</title>
+<meta name="description" content="Learn bridge by playing. Animated cards, short training hands, expert lessons woven in. A community commons game room.">
+<style>
+  :root { --bg:#4a256e; --card:#3a1d5a; --gold:#f2c94c; --fg:#f5f0ff; --muted:#c9b8e0; --border:#7a5ab0; --slate:#222d3a; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:var(--bg); color:var(--fg); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif; line-height:1.5; }
+  .wrap { max-width:820px; margin:0 auto; padding:20px 16px 60px; }
+  header { text-align:center; padding:20px 0 8px; }
+  h1 { font-size:1.9rem; letter-spacing:-.5px; }
+  h1 .gold { color:var(--gold); }
+  .sub { color:var(--muted); margin-top:6px; }
+  .lesson { background:var(--card); border:2px solid var(--gold); border-radius:14px; padding:14px 18px; margin:16px 0; }
+  .lesson strong { color:var(--gold); }
+  .scorebar { display:flex; gap:10px; flex-wrap:wrap; justify-content:center; margin:12px 0; }
+  .chip { background:var(--slate); border:1px solid #3a4a5f; border-radius:999px; padding:8px 16px; font-weight:700; }
+  .chip .gold { color:var(--gold); }
+  .table { background:#2a1545; border:3px solid var(--border); border-radius:20px; padding:16px 10px; margin:14px 0; }
+  .seat-label { text-align:center; color:var(--muted); font-weight:700; font-size:.9rem; margin:6px 0; }
+  .seat-label .turn { color:var(--gold); }
+  .hand { display:flex; flex-wrap:wrap; justify-content:center; gap:5px; min-height:64px; }
+  .pcard { width:46px; height:64px; border-radius:8px; background:#fff; color:#1a1a2e; font-weight:800; font-size:1.05rem;
+           display:flex; flex-direction:column; align-items:center; justify-content:center; border:2px solid #ccc;
+           transition:transform .25s ease, box-shadow .25s ease; user-select:none; }
+  .pcard.red { color:#c0392b; }
+  .pcard small { font-size:.85rem; line-height:1; }
+  .pcard.playable { cursor:pointer; border-color:var(--gold); box-shadow:0 0 0 2px var(--gold); }
+  .pcard.playable:hover, .pcard.playable:active { transform:translateY(-10px) scale(1.06); }
+  .pcard.dim { opacity:.45; }
+  .pcard.back { background:repeating-linear-gradient(45deg,#222d3a,#222d3a 6px,#31435c 6px,#31435c 12px); border-color:#3a4a5f; }
+  .pcard.small { width:30px; height:44px; font-size:.8rem; }
+  .trick { display:flex; justify-content:center; gap:14px; min-height:84px; align-items:center; margin:8px 0; }
+  .trick .slot { text-align:center; }
+  .trick .slot .who { font-size:.75rem; color:var(--muted); font-weight:700; margin-top:3px; }
+  @keyframes dealIn { from { transform:translateY(-26px) rotate(-6deg) scale(.7); opacity:0; } to { transform:none; opacity:1; } }
+  @keyframes playIn { from { transform:translateY(30px) scale(1.25); opacity:0; } to { transform:none; opacity:1; } }
+  @keyframes winPulse { 0%,100% { box-shadow:0 0 0 2px var(--gold); } 50% { box-shadow:0 0 22px 6px var(--gold); } }
+  .deal { animation:dealIn .45s ease both; }
+  .played { animation:playIn .35s ease both; }
+  .winner { animation:winPulse .8s ease 2; border-color:var(--gold) !important; }
+  #message { text-align:center; font-size:1.1rem; font-weight:700; min-height:1.6em; margin:10px 0; color:var(--gold); }
+  .actions { display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin:14px 0; }
+  button.big { background:var(--slate); color:#fff; border:1px solid #3a4a5f; border-radius:999px; padding:13px 24px; font-size:1.05rem; font-weight:800; cursor:pointer; }
+  button.big:hover { opacity:.9; }
+  button.gold-btn { background:var(--gold); color:#222d3a; border:none; }
+  .how { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:16px 20px; margin:18px 0; }
+  .how h2 { color:var(--gold); font-size:1.15rem; margin-bottom:8px; }
+  .how li { margin:6px 0 6px 18px; }
+  footer { text-align:center; color:var(--muted); padding:24px 0; font-size:.9rem; }
+  footer a { color:var(--gold); }
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>🃏 Bridge <span class="gold">Trainer</span></h1>
+  <p class="sub">Learn bridge by playing — short hands, real lessons, no textbook.<br>Every website is a dot com. We're dottodotdollars.com.</p>
+</header>
+
+<div class="lesson" id="lesson"><strong>Lesson 1 — Count your points.</strong> Aces are 4, Kings 3, Queens 2, Jacks 1. Your hand's points are shown below. 12+ points is an opening hand in real bridge. Here, you and your partner (North) play against East &amp; West. Win <strong>7 or more of the 13 tricks</strong> to make your contract.</div>
+
+<div class="scorebar">
+  <span class="chip">Trump: <span class="gold" id="trump">—</span></span>
+  <span class="chip">Your points: <span class="gold" id="points">—</span></span>
+  <span class="chip">Tricks — You: <span class="gold" id="tricks-us">0</span> · Them: <span class="gold" id="tricks-them">0</span></span>
+</div>
+
+<div id="message">Tap Deal to start your first training hand.</div>
+
+<div class="table">
+  <div class="seat-label" id="label-north">North — your partner (dummy)</div>
+  <div class="hand" id="hand-north"></div>
+  <div class="trick" id="trick"></div>
+  <div class="seat-label" id="label-south">South — you</div>
+  <div class="hand" id="hand-south"></div>
+</div>
+
+<div class="actions">
+  <button class="big gold-btn" id="deal-btn">Deal a hand</button>
+  <button class="big" id="hint-btn" hidden>Hint</button>
+</div>
+
+<div class="how">
+  <h2>How this trainer works</h2>
+  <ul>
+    <li><strong>Follow suit</strong> if you can — that's the first law of bridge. Gold-outlined cards are legal plays.</li>
+    <li><strong>Trump</strong> beats any other suit. Save your trumps for when you're out of the suit led.</li>
+    <li>Highest card of the suit led wins the trick — unless somebody trumps it.</li>
+    <li>Winner of each trick leads the next one. You play both your hand and North's.</li>
+    <li>Coming next: bidding lessons, finesses, opening leads, and member-vs-member play in the lobby.</li>
+  </ul>
+</div>
+
+<footer><a href="/">dottodotdollars.com</a> — Triple Thumbs Up Mindset, a community commons. <a href="/chat">Lobby</a> · <a href="/suggestions">Suggest a lesson</a></footer>
+</div>
+
+<script>
+(function () {
+  var SUITS = ['♠','♥','♦','♣'];
+  var RANKS = ['2','3','4','5','6','7','8','9','10','J','Q','K','A'];
+  var HCP = { A:4, K:3, Q:2, J:1 };
+  var hands = { N:[], E:[], S:[], W:[] };
+  var trump = null, leader = 'W', turn = null, trick = [], tricksUs = 0, tricksThem = 0, playing = false;
+  var ORDER = ['N','E','S','W'];
+  var NAMES = { N:'North', E:'East', S:'South', W:'West' };
+
+  function $(id){ return document.getElementById(id); }
+  function msg(t){ $('message').textContent = t; }
+  function isRed(s){ return s==='♥'||s==='♦'; }
+  function rankVal(r){ return RANKS.indexOf(r); }
+  function sortHand(h){ h.sort(function(a,b){ return SUITS.indexOf(a.s)-SUITS.indexOf(b.s) || rankVal(b.r)-rankVal(a.r); }); }
+  function points(h){ return h.reduce(function(s,c){ return s+(HCP[c.r]||0); },0); }
+
+  function cardEl(c, cls){
+    var d = document.createElement('div');
+    d.className = 'pcard' + (isRed(c.s)?' red':'') + (cls?' '+cls:'');
+    d.innerHTML = '<span>'+c.r+'</span><small>'+c.s+'</small>';
+    return d;
+  }
+
+  function legalCards(seat){
+    var h = hands[seat];
+    if (!trick.length) return h.slice();
+    var led = trick[0].card.s;
+    var follow = h.filter(function(c){ return c.s===led; });
+    return follow.length ? follow : h.slice();
+  }
+
+  function render(){
+    ['N','S'].forEach(function(seat){
+      var el = $(seat==='N'?'hand-north':'hand-south');
+      el.innerHTML = '';
+      var legal = (playing && turn===seat) ? legalCards(seat) : [];
+      hands[seat].forEach(function(c, i){
+        var can = legal.indexOf(c) >= 0;
+        var d = cardEl(c, 'deal' + (can?' playable':(playing&&turn===seat?' dim':'')));
+        d.style.animationDelay = (i*0.04)+'s';
+        if (can) d.addEventListener('click', function(){ playCard(seat, c); });
+        el.appendChild(d);
+      });
+    });
+    var t = $('trick'); t.innerHTML = '';
+    trick.forEach(function(p){
+      var slot = document.createElement('div'); slot.className='slot';
+      slot.appendChild(cardEl(p.card, 'played' + (p.winner?' winner':'')));
+      var who = document.createElement('div'); who.className='who'; who.textContent = NAMES[p.seat];
+      slot.appendChild(who); t.appendChild(slot);
+    });
+    $('trump').textContent = trump || '—';
+    $('points').textContent = hands.S.length ? points(hands.S) + ' (North ' + points(hands.N) + ')' : '—';
+    $('tricks-us').textContent = tricksUs;
+    $('tricks-them').textContent = tricksThem;
+    $('label-north').innerHTML = 'North — your partner (dummy)' + (turn==='N' ? ' <span class="turn">· your play</span>' : '');
+    $('label-south').innerHTML = 'South — you' + (turn==='S' ? ' <span class="turn">· your play</span>' : '');
+  }
+
+  function trickWinner(){
+    var led = trick[0].card.s, best = trick[0];
+    trick.forEach(function(p){
+      var c = p.card, b = best.card;
+      if (c.s===trump && b.s!==trump) best = p;
+      else if (c.s===b.s && rankVal(c.r) > rankVal(b.r)) best = p;
+    });
+    return best;
+  }
+
+  function aiPick(seat){
+    var legal = legalCards(seat);
+    var partner = seat==='E' ? 'W' : 'E';
+    if (!trick.length){
+      // Lead: highest card of longest non-trump suit, else lowest trump.
+      var nonTrump = legal.filter(function(c){ return c.s!==trump; });
+      var pool = nonTrump.length ? nonTrump : legal;
+      return pool.slice().sort(function(a,b){ return rankVal(b.r)-rankVal(a.r); })[0];
+    }
+    var win = trickWinner();
+    if (win.seat === partner){
+      // Partner winning: play low.
+      return legal.slice().sort(function(a,b){ return rankVal(a.r)-rankVal(b.r); })[0];
+    }
+    // Try to win cheaply.
+    var led = trick[0].card.s;
+    var winners = legal.filter(function(c){
+      if (c.s===trump && win.card.s!==trump) return true;
+      return c.s===led && win.card.s===led && rankVal(c.r) > rankVal(win.card.r);
+    });
+    if (winners.length) return winners.sort(function(a,b){ return rankVal(a.r)-rankVal(b.r); })[0];
+    // Can't win: shed lowest non-trump, else lowest.
+    var shed = legal.filter(function(c){ return c.s!==trump; });
+    var pool2 = shed.length ? shed : legal;
+    return pool2.slice().sort(function(a,b){ return rankVal(a.r)-rankVal(b.r); })[0];
+  }
+
+  function playCard(seat, card){
+    if (!playing || turn !== seat) return;
+    hands[seat].splice(hands[seat].indexOf(card), 1);
+    trick.push({ seat:seat, card:card });
+    advance();
+  }
+
+  function advance(){
+    if (trick.length === 4){
+      var win = trickWinner(); win.winner = true;
+      if (win.seat==='N' || win.seat==='S') tricksUs++; else tricksThem++;
+      turn = null; render();
+      msg(NAMES[win.seat] + ' wins the trick' + (win.card.s===trump && trick[0].card.s!==trump ? ' with a trump!' : '.'));
+      setTimeout(function(){
+        trick = [];
+        if (!hands.S.length && !hands.N.length) return finish();
+        leader = win.seat; turn = leader;
+        render(); maybeAi();
+      }, 1400);
+      return;
+    }
+    turn = ORDER[(ORDER.indexOf(turn)+1)%4];
+    render(); maybeAi();
+  }
+
+  function maybeAi(){
+    if (!playing || !turn) return;
+    if (turn==='E' || turn==='W'){
+      msg(NAMES[turn] + ' is thinking…');
+      setTimeout(function(){ if (playing && (turn==='E'||turn==='W')) playCard(turn, aiPick(turn)); }, 650);
+    } else {
+      msg(turn==='S' ? 'Your play — tap a gold card.' : 'Play from North — tap a gold card.');
+    }
+  }
+
+  function finish(){
+    playing = false; turn = null; render();
+    $('hint-btn').hidden = true;
+    if (tricksUs >= 7) msg('Contract made! ' + tricksUs + ' tricks — that is ' + (tricksUs-6) + ' level bridge. Deal again?');
+    else msg('Down ' + (7-tricksUs) + ' — ' + tricksUs + ' tricks. Every expert went down plenty learning. Deal again?');
+    $('lesson').innerHTML = '<strong>Lesson 2 — Count the trumps.</strong> There are 13 trumps in the deck. Every time one is played, count it. When the opponents are out of trump, your long suit cards become winners. Deal a new hand and count out loud.';
+  }
+
+  function deal(){
+    var deck = [];
+    SUITS.forEach(function(s){ RANKS.forEach(function(r){ deck.push({s:s,r:r}); }); });
+    for (var i=deck.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var t=deck[i]; deck[i]=deck[j]; deck[j]=t; }
+    hands = { N:deck.slice(0,13), E:deck.slice(13,26), S:deck.slice(26,39), W:deck.slice(39,52) };
+    ORDER.forEach(function(seat){ sortHand(hands[seat]); });
+    // Trump = your side's longest combined suit (a first taste of choosing a contract).
+    var bestSuit = SUITS[0], bestLen = -1;
+    SUITS.forEach(function(s){
+      var len = hands.N.concat(hands.S).filter(function(c){ return c.s===s; }).length;
+      if (len > bestLen){ bestLen = len; bestSuit = s; }
+    });
+    trump = bestSuit;
+    trick = []; tricksUs = 0; tricksThem = 0; playing = true;
+    leader = 'W'; turn = 'W';
+    $('hint-btn').hidden = false;
+    $('deal-btn').textContent = 'Deal a new hand';
+    render();
+    msg('Trump is ' + trump + ' — your side holds ' + bestLen + ' of them. West leads…');
+    setTimeout(maybeAi, 900);
+  }
+
+  $('deal-btn').addEventListener('click', deal);
+  $('hint-btn').addEventListener('click', function(){
+    if (!playing || (turn!=='S' && turn!=='N')) { msg('Hint comes when it is your play.'); return; }
+    var seat = turn, legal = legalCards(seat);
+    var partner = seat==='S' ? 'N' : 'S';
+    var pick;
+    if (!trick.length){
+      pick = legal.slice().sort(function(a,b){ return rankVal(b.r)-rankVal(a.r); })[0];
+      msg('Hint: lead your ' + pick.r + pick.s + ' — cash winners while you control the hand.');
+      return;
+    }
+    var win = trickWinner();
+    if (win.seat === partner){
+      pick = legal.slice().sort(function(a,b){ return rankVal(a.r)-rankVal(b.r); })[0];
+      msg('Hint: partner is winning — play low, the ' + pick.r + pick.s + '. Save your big cards.');
+      return;
+    }
+    var led = trick[0].card.s;
+    var winners = legal.filter(function(c){
+      if (c.s===trump && win.card.s!==trump) return true;
+      return c.s===led && win.card.s===led && rankVal(c.r) > rankVal(win.card.r);
+    });
+    if (winners.length){
+      pick = winners.sort(function(a,b){ return rankVal(a.r)-rankVal(b.r); })[0];
+      msg('Hint: win it cheap with the ' + pick.r + pick.s + '.');
+    } else {
+      pick = legal.slice().sort(function(a,b){ return rankVal(a.r)-rankVal(b.r); })[0];
+      msg('Hint: this trick is lost — shed your lowest, the ' + pick.r + pick.s + '.');
+    }
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
