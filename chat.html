@@ -46,6 +46,18 @@
   #status { text-align: center; color: var(--gold); min-height: 1.5em; margin-bottom: 16px; }
   footer { padding: 32px 0 48px; text-align: center; color: var(--muted); font-size: 0.9rem; border-top: 1px solid var(--border); }
   footer a { color: var(--blue); }
+
+  .music-row { text-align: center; padding: 8px 0 0; }
+  .music-toggle { display: inline-flex; align-items: center; gap: 12px; background: #222d3a; color: #fff; border: 1px solid #3a4a5f; border-radius: 999px; padding: 10px 18px; font-size: 1.05rem; font-weight: 700; cursor: pointer; }
+  .music-switch { display: inline-block; width: 46px; height: 26px; border-radius: 999px; background: #555; position: relative; flex: none; }
+  .music-knob { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; }
+  .music-toggle[aria-checked="true"] .music-switch { background: #f2c94c; }
+  .music-toggle[aria-checked="true"] .music-knob { left: 23px; background: #222d3a; }
+  .music-credit { color: var(--muted); font-size: 0.85rem; margin-top: 8px; }
+  #music-player-wrap { max-width: 320px; margin: 12px auto 0; }
+  #music-player-wrap iframe { width: 100%; height: 180px; border: 0; border-radius: 12px; display: block; }
+  #music-player-wrap.music-hidden { width: 1px !important; height: 1px !important; max-width: 1px; margin: 0; overflow: hidden; opacity: 0; pointer-events: none; }
+  .music-next { background: #222d3a; color: #fff; border: 1px solid #3a4a5f; border-radius: 999px; padding: 10px 16px; font-weight: 700; cursor: pointer; margin-left: 8px; }
 </style>
 </head>
 <body>
@@ -54,6 +66,16 @@
   <h1>💬 Chat room</h1>
   <p>One big room, open to anyone. Visitors post as Guest, members post with their @tag.</p>
 </header>
+<div class="music-row">
+  <button id="music-toggle" class="music-toggle" type="button" role="switch" aria-checked="false">
+    <span id="music-label">Music: Off</span>
+    <span class="music-switch" aria-hidden="true"><span class="music-knob"></span></span>
+  </button>
+  <button id="music-next" class="music-next" type="button">Next track ⏭</button>
+  <p class="music-credit">Commons mix: 12 tracks, shuffled — your own playlist, just for you. Tap to play.</p>
+</div>
+<div id="music-player-wrap" class="music-hidden"><div id="music-player"></div></div>
+
 
 <div class="flyer">
   <h2>No shirts, no shoes — extra service.</h2>
@@ -176,6 +198,98 @@
     es.onmessage = function () { load(); };
   } catch (e) {}
   setInterval(load, 30000);
+})();
+</script>
+<script>
+// Background music — Trailer Park Boys theme + 11 more, YouTube embed only.
+// No hosted audio, no autoplay. One toggle at the top: "Music: Off" /
+// "Music: On". Off by default. The player is cued at page load (paused,
+// silent) so the toggle's tap starts the sound inside the tap — the
+// phone's browser allows that. Before, the first tap had to load the
+// YouTube player first, and the sound only started after it loaded —
+// outside the tap — so the phone's browser blocked it and nothing played.
+// Playlist: exactly these 12 tracks, in this order, looped.
+(function () {
+  var TRACKS = ['1F9Y-c9m3p4', '0JP3ddrWc6s', 'aI9_jcN1yIU', 'zHamgwlQ1yo', 'z_Y3mnj-8lA', 'wJJGikSD9ho', 'q_t_G42VHFg', 'GJtTfP2hEHU', 'DkWn69VBslw', 'pt4C8j439IE', '2vTomEuuIZA', '8FIBPKRV3kk'];
+  // Shuffle: a different song starts each visit, and the order is new each time.
+  for (var si = TRACKS.length - 1; si > 0; si--) {
+    var sj = Math.floor(Math.random() * (si + 1));
+    var st = TRACKS[si]; TRACKS[si] = TRACKS[sj]; TRACKS[sj] = st;
+  }
+  var KEY = 'ttum-music';
+  var toggle = document.getElementById('music-toggle');
+  var label = document.getElementById('music-label');
+  var wrap = document.getElementById('music-player-wrap');
+  var player = null, apiReady = false, apiLoading = false, apiCbs = [], wantPlay = false;
+  function save(v) { try { localStorage.setItem(KEY, v); } catch (e) {} }
+  function setUI(on) {
+    toggle.setAttribute('aria-checked', on ? 'true' : 'false');
+    label.textContent = on ? 'Music: On' : 'Music: Off';
+    wrap.classList.toggle('music-hidden', !on);
+  }
+  function loadApi(cb) {
+    if (apiReady) { cb(); return; }
+    apiCbs.push(cb);
+    if (apiLoading) return;
+    apiLoading = true;
+    var s = document.createElement('script');
+    s.src = 'https://www.youtube.com/iframe_api';
+    document.head.appendChild(s);
+  }
+  window.onYouTubeIframeAPIReady = function () {
+    apiReady = true;
+    var cbs = apiCbs; apiCbs = [];
+    cbs.forEach(function (cb) { cb(); });
+  };
+  function createPlayer(play) {
+    wantPlay = play;
+    player = new YT.Player('music-player', {
+      videoId: TRACKS[0],
+      playerVars: { playlist: TRACKS.slice(1).join(','), loop: 1, rel: 0, modestbranding: 1 },
+      events: {
+        onReady: function () { if (wantPlay) player.playVideo(); },
+        onStateChange: function (e) {
+          // Fallback: if a video ends without auto-advancing, step to the
+          // next track in the list by hand (wraps back to the theme).
+          if (e.data !== YT.PlayerState.ENDED) return;
+          try {
+            var cur = player.getVideoData().video_id;
+            var i = TRACKS.indexOf(cur);
+            player.loadVideoById(TRACKS[(i + 1) % TRACKS.length]);
+          } catch (err) { try { player.nextVideo(); } catch (e2) {} }
+        }
+      }
+    });
+  }
+  function turnOn(play) {
+    setUI(true); save('on');
+    if (player) { if (play) player.playVideo(); return; }
+    loadApi(function () { createPlayer(play); });
+  }
+  function turnOff() {
+    setUI(false); save('off');
+    if (player) player.pauseVideo();
+  }
+  var nextBtn = document.getElementById('music-next');
+  if (nextBtn) nextBtn.addEventListener('click', function () {
+    if (!player) { turnOn(true); return; }
+    try { player.nextVideo(); } catch (e) {}
+    setUI(true);
+  });
+  toggle.addEventListener('click', function () {
+    var isOn = toggle.getAttribute('aria-checked') === 'true';
+    if (isOn) turnOff(); else turnOn(true);
+  });
+  // Cue the player at page load, paused and silent — no autoplay.
+  // The player has to exist before the first tap (see the comment at
+  // the top): cueing here is what makes the tap work.
+  loadApi(function () { createPlayer(false); });
+  // The label must always mean actual sound: Off = silent. A remembered
+  // 'on' used to show On while the player sat silent, so the first tap
+  // turned it OFF and nothing ever played. Every visit starts showing
+  // Off now, so one tap always means sound. The choice is still saved
+  // (save() in turnOn/turnOff) but never restored as a label.
+  setUI(false);
 })();
 </script>
 </body>
