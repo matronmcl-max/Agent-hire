@@ -251,6 +251,7 @@
     else if (pts >= 6) explain += 'Under 12, so you would not open — but 6+ points is enough to <strong>respond</strong> to partner. ';
     else explain += 'Under 6 points — in real bridge you would mostly <strong>pass</strong> and let partner drive. ';
     explain += 'Your longest suit is <strong>' + trump + '</strong> and North holds ' + suitLen(hands.N,trump) + ' of them — together ' + fitLen + (fitLen>=8 ? ', an <strong>8-card fit</strong>. That is what you are looking for.' : '. Under 8 is a thin fit — bid carefully.');
+    explain += '<br><br><strong>No Trump (NT)</strong> means no suit is trump at all — the highest card of the suit led always wins, and nobody can ruff. NT is for balanced hands with stoppers (Ace/King/Queen) in every suit and lots of points: about <strong>25+ combined points makes 3NT</strong>, which is game. Without trump control, a long enemy suit can run you over, so NT wants strength everywhere.';
     explain += '<br><br>Pick your contract. Remember: level 1 = 7 tricks, level 2 = 8, level 3 = 9, level 4 = 10 (game in a major suit).';
     box.innerHTML = explain + '<div class="actions" id="bid-btns"></div>';
     var btns = $('bid-btns');
@@ -258,19 +259,27 @@
       var b = document.createElement('button');
       b.className = 'big' + (level===1?' gold-btn':'');
       b.textContent = level + trump + ' (' + (6+level) + ' tricks)';
-      b.addEventListener('click', function(){ startPlay(level, pts, npts); });
+      b.addEventListener('click', function(){ startPlay(level, pts, npts, false); });
+      btns.appendChild(b);
+    });
+    [1,2,3].forEach(function(level){
+      var b = document.createElement('button');
+      b.className = 'big';
+      b.textContent = level + 'NT (' + (6+level) + ' tricks, no trump)';
+      b.addEventListener('click', function(){ startPlay(level, pts, npts, true); });
       btns.appendChild(b);
     });
     msg('Study your cards, then bid your contract in the gold box above.');
     box.scrollIntoView({behavior:'smooth', block:'center'});
   }
-  function startPlay(level, pts, npts){
+  function startPlay(level, pts, npts, noTrump){
     contractLevel = level;
+    if (noTrump) trump = 'NT';
     $('bidbox').hidden = true;
     playing = true; leader = 'W'; turn = 'W';
     $('hint-btn').hidden = false;
     render();
-    msg('Contract: ' + level + trump + ' — win ' + (6+level) + ' tricks. (You ' + pts + ' pts, North ' + npts + '.) West leads…');
+    msg('Contract: ' + level + trump + ' — win ' + (6+level) + ' tricks. (You ' + pts + ' pts, North ' + npts + '.)' + (noTrump ? ' No trump — highest card of the suit led wins.' : '') + ' West leads…');
     setTimeout(maybeAi, 900);
   }
   function deal(){
