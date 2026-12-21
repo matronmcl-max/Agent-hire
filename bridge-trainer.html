@@ -150,6 +150,7 @@
   <button class="big gold-btn" id="deal-btn">Deal a hand</button>
   <button class="big" id="hint-btn" hidden>Hint</button>
   <button class="big" id="sound-btn">Sound: On</button>
+  <button class="big" id="reset-btn">Restart story</button>
 </div>
 
 <div class="how">
@@ -553,6 +554,7 @@
 
   $('deal-btn').addEventListener('click', deal);
   $('sound-btn').addEventListener('click', function(){ soundOn = !soundOn; this.textContent = 'Sound: ' + (soundOn?'On':'Off'); if (soundOn) sfx('bid'); });
+  $('reset-btn').addEventListener('click', function(){ totalUs=0; totalThem=0; handsPlayed=0; renderScore(); msg('Story restarted — Chapter 1. Deal when ready.'); window.scrollTo({top:0,behavior:'smooth'}); });
   $('hint-btn').addEventListener('click', function(){
     if (!playing || (turn!=='S' && turn!=='N')) { msg('Hint comes when it is your play.'); return; }
     var seat = turn, legal = legalCards(seat);
