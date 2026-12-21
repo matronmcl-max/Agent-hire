@@ -220,7 +220,7 @@
       var who = document.createElement('div'); who.className='who'; who.textContent = NAMES[p.seat];
       slot.appendChild(who); t.appendChild(slot);
     });
-    $('contract').textContent = contract ? (contract.level + contract.strain + ' by ' + NAMES[declarer] + ' · need ' + (6+contract.level) + ' tricks') : 'bidding…';
+    $('contract').textContent = contract ? (contract.passedOut ? 'passed out — no contract' : contract.level + contract.strain + ' by ' + NAMES[declarer] + ' · need ' + (6+contract.level) + ' tricks') : 'bidding…';
     $('points').textContent = hands.S.length ? points(hands.S) + ' (North ' + points(hands.N) + ')' : '—';
     $('tricks-us').textContent = tricksUs;
     $('tricks-them').textContent = tricksThem;
@@ -473,7 +473,7 @@
   function finishAuction(){
     renderAuction();
     var lb = lastBid();
-    if (!lb){ msg('Passed out — nobody had a bid. Deal again.'); return; }
+    if (!lb){ contract = { passedOut:true }; render(); msg('Passed out — all four passed, no contract. Tap Deal a new hand.'); $('deal-btn').scrollIntoView({behavior:'smooth',block:'center'}); return; }
     contract = lb;
     // Declarer: first on the winning side to bid the strain.
     declarer = auction.filter(function(b){ return b.level && b.strain===lb.strain && sideOf(b.seat)===sideOf(lb.seat); })[0].seat;
