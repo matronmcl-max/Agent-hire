@@ -61,7 +61,8 @@
   <p class="sub">Learn bridge by playing — short hands, real lessons, no textbook.<br>Every website is a dot com. We're dottodotdollars.com.</p>
 </header>
 
-<div class="lesson" id="lesson"><strong>Lesson 1 — Count your points.</strong> Aces are 4, Kings 3, Queens 2, Jacks 1. Your hand's points are shown below. 12+ points is an opening hand in real bridge. Here, you and your partner (North) play against East &amp; West. Win <strong>7 or more of the 13 tricks</strong> to make your contract.</div>
+<div class="lesson" id="lesson"><strong>Lesson 1 — Bid what your cards say.</strong> Count points: Ace 4, King 3, Queen 2, Jack 1. <strong>12+ points</strong> opens the bidding. A bid like <strong>3♠</strong> promises to win <strong>9 tricks</strong> (the first 6 are the "book" — every level adds one) with spades as trump. You want an <strong>8-card fit</strong> between you and partner in trump. Deal a hand and the bidding box will walk you through your cards.</div>
+<div class="lesson" id="bidbox" hidden></div>
 
 <div class="scorebar">
   <span class="chip">Trump: <span class="gold" id="trump">—</span></span>
@@ -104,7 +105,7 @@
   var RANKS = ['2','3','4','5','6','7','8','9','10','J','Q','K','A'];
   var HCP = { A:4, K:3, Q:2, J:1 };
   var hands = { N:[], E:[], S:[], W:[] };
-  var trump = null, leader = 'W', turn = null, trick = [], tricksUs = 0, tricksThem = 0, playing = false;
+  var trump = null, leader = 'W', turn = null, trick = [], tricksUs = 0, tricksThem = 0, playing = false, contractLevel = 1;
   var ORDER = ['N','E','S','W'];
   var NAMES = { N:'North', E:'East', S:'South', W:'West' };
 
@@ -233,11 +234,44 @@
   function finish(){
     playing = false; turn = null; render();
     $('hint-btn').hidden = true;
-    if (tricksUs >= 7) msg('Contract made! ' + tricksUs + ' tricks — that is ' + (tricksUs-6) + ' level bridge. Deal again?');
-    else msg('Down ' + (7-tricksUs) + ' — ' + tricksUs + ' tricks. Every expert went down plenty learning. Deal again?');
+    var need = 6 + contractLevel;
+    if (tricksUs >= need) msg('Contract made! ' + contractLevel + trump + ' with ' + tricksUs + ' tricks' + (tricksUs>need ? ' — ' + (tricksUs-need) + ' overtrick' + (tricksUs-need>1?'s':'') + '. Next time, bid one more.' : ', right on the number. Well bid.') + ' Deal again?');
+    else msg('Down ' + (need-tricksUs) + ' in ' + contractLevel + trump + ' — ' + tricksUs + ' tricks. That is the bidding lesson: count points AND the fit before you stretch. Deal again?');
     $('lesson').innerHTML = '<strong>Lesson 2 — Count the trumps.</strong> There are 13 trumps in the deck. Every time one is played, count it. When the opponents are out of trump, your long suit cards become winners. Deal a new hand and count out loud.';
   }
 
+
+  function suitLen(h,s){ return h.filter(function(c){ return c.s===s; }).length; }
+  function showBidding(fitLen){
+    var pts = points(hands.S), npts = points(hands.N);
+    var box = $('bidbox'); box.hidden = false;
+    var shape = SUITS.map(function(s){ return s + suitLen(hands.S,s); }).join('  ');
+    var explain = '<strong>The bidding.</strong> Your hand: <strong>' + pts + ' points</strong>, shape ' + shape + '. ';
+    if (pts >= 12) explain += '12+ points — you have an <strong>opening hand</strong>. Open your longest suit. ';
+    else if (pts >= 6) explain += 'Under 12, so you would not open — but 6+ points is enough to <strong>respond</strong> to partner. ';
+    else explain += 'Under 6 points — in real bridge you would mostly <strong>pass</strong> and let partner drive. ';
+    explain += 'Your longest suit is <strong>' + trump + '</strong> and North holds ' + suitLen(hands.N,trump) + ' of them — together ' + fitLen + (fitLen>=8 ? ', an <strong>8-card fit</strong>. That is what you are looking for.' : '. Under 8 is a thin fit — bid carefully.');
+    explain += '<br><br>Pick your contract. Remember: level 1 = 7 tricks, level 2 = 8, level 3 = 9, level 4 = 10 (game in a major suit).';
+    box.innerHTML = explain + '<div class="actions" id="bid-btns"></div>';
+    var btns = $('bid-btns');
+    [1,2,3,4].forEach(function(level){
+      var b = document.createElement('button');
+      b.className = 'big' + (level===1?' gold-btn':'');
+      b.textContent = level + trump + ' (' + (6+level) + ' tricks)';
+      b.addEventListener('click', function(){ startPlay(level, pts, npts); });
+      btns.appendChild(b);
+    });
+    msg('Study your cards, then bid your contract.');
+  }
+  function startPlay(level, pts, npts){
+    contractLevel = level;
+    $('bidbox').hidden = true;
+    playing = true; leader = 'W'; turn = 'W';
+    $('hint-btn').hidden = false;
+    render();
+    msg('Contract: ' + level + trump + ' — win ' + (6+level) + ' tricks. (You ' + pts + ' pts, North ' + npts + '.) West leads…');
+    setTimeout(maybeAi, 900);
+  }
   function deal(){
     var deck = [];
     SUITS.forEach(function(s){ RANKS.forEach(function(r){ deck.push({s:s,r:r}); }); });
@@ -251,13 +285,11 @@
       if (len > bestLen){ bestLen = len; bestSuit = s; }
     });
     trump = bestSuit;
-    trick = []; tricksUs = 0; tricksThem = 0; playing = true;
-    leader = 'W'; turn = 'W';
-    $('hint-btn').hidden = false;
+    trick = []; tricksUs = 0; tricksThem = 0; playing = false; turn = null;
+    $('hint-btn').hidden = true;
     $('deal-btn').textContent = 'Deal a new hand';
     render();
-    msg('Trump is ' + trump + ' — your side holds ' + bestLen + ' of them. West leads…');
-    setTimeout(maybeAi, 900);
+    showBidding(bestLen);
   }
 
   $('deal-btn').addEventListener('click', deal);
