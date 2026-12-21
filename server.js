@@ -2389,7 +2389,7 @@ app.get('/stats', (req, res) => res.sendFile(path.join(__dirname, 'stats.html'))
 
 // Member roster page: @tags and join months only, from /v1/roster.
 app.get('/roster', (req, res) => res.sendFile(path.join(__dirname, 'roster.html')));
-app.get('/bridge-trainer', (req, res) => res.sendFile(path.join(__dirname, 'bridge-trainer.html')));
+app.get('/bridge-trainer', (req, res) => { res.set('Cache-Control','no-store'); res.sendFile(path.join(__dirname, 'bridge-trainer.html')); });
 
 // Proof page: completed / released jobs, anonymized, fee shown openly.
 app.get('/proof', (req, res) => res.sendFile(path.join(__dirname, 'proof.html')));
