@@ -57,6 +57,19 @@
   .how li { margin:6px 0 6px 18px; }
   footer { text-align:center; color:var(--muted); padding:24px 0; font-size:.9rem; }
   footer a { color:var(--gold); }
+
+  .players { display:flex; justify-content:space-between; gap:8px; margin:10px 0; }
+  .player { flex:1; text-align:center; background:var(--card); border:2px solid var(--border); border-radius:16px; padding:10px 6px; position:relative; transition:border-color .3s, transform .3s; }
+  .player.active { border-color:var(--gold); transform:scale(1.04); }
+  .player .face { font-size:2.6rem; line-height:1.1; display:inline-block; animation:bob 2.4s ease-in-out infinite; }
+  .player .pname { font-weight:800; font-size:.95rem; }
+  .player .ptrait { color:var(--muted); font-size:.78rem; }
+  .player .bubble { background:#fff; color:#222d3a; border-radius:12px; padding:6px 9px; font-size:.82rem; font-weight:700; margin-top:7px; min-height:2.2em; animation:bidPop .4s ease both; }
+  @keyframes bob { 0%,100% { transform:translateY(0) rotate(-2deg); } 50% { transform:translateY(-6px) rotate(2deg); } }
+  @keyframes celebrate { 0%,100% { transform:translateY(0); } 30% { transform:translateY(-16px) rotate(-8deg); } 60% { transform:translateY(-10px) rotate(8deg); } }
+  @keyframes sulk { 0%,100% { transform:rotate(0); } 50% { transform:rotate(-7deg) translateY(4px); } }
+  .face.celebrate { animation:celebrate .7s ease 2; }
+  .face.sulk { animation:sulk .7s ease 2; }
 </style>
 </head>
 <body>
@@ -77,6 +90,12 @@
 
 <div id="message">Tap Deal to start your first training hand.</div>
 
+
+<div class="players">
+  <div class="player" id="player-W"><span class="face">🤠</span><div class="pname">Wild Wes</div><div class="ptrait">West · bids brave, bluffs bigger</div><div class="bubble" id="bubble-W">Deal 'em, partner.</div></div>
+  <div class="player" id="player-N"><span class="face">🦉</span><div class="pname">Steady Stella</div><div class="ptrait">North · your partner, counts everything</div><div class="bubble" id="bubble-N">I've got your back, Mat.</div></div>
+  <div class="player" id="player-E"><span class="face">🎩</span><div class="pname">Professor Primm</div><div class="ptrait">East · by the book, always</div><div class="bubble" id="bubble-E">Proper bidding, if you please.</div></div>
+</div>
 <div class="table">
   <div class="seat-label" id="label-north">North — your partner (dummy)</div>
   <div class="hand" id="hand-north"></div>
@@ -214,6 +233,7 @@
       var win = trickWinner(); win.winner = true;
       if (win.seat==='N' || win.seat==='S') tricksUs++; else tricksThem++;
       turn = null; render();
+      say(win.seat,'win'); if (win.seat!=='S') say(partnerOf(win.seat)==='S'?'N':partnerOf(win.seat),'lose');
       msg(NAMES[win.seat] + ' wins the trick' + (win.card.s===trump && trick[0].card.s!==trump ? ' with a trump!' : '.'));
       setTimeout(function(){
         trick = [];
@@ -231,6 +251,7 @@
     if (!playing || !turn) return;
     var userSeat = turn==='S' || (turn==='N' && declarer && sideOf(declarer)==='NS');
     if (!userSeat){
+      setActive(turn);
       msg(NAMES[turn] + ' is thinking…');
       var t = turn;
       setTimeout(function(){ if (playing && turn===t) playCard(t, aiPick(t)); }, 650);
@@ -250,6 +271,27 @@
 
 
 
+
+  var LINES = {
+    W: { bid:["Yeehaw, let's ride.","Fortune favors the bold.","I didn't come to pass."], pass:["Even I know when to fold.","Pass — this time."], win:["That's how it's done!","Mine."], lose:["Well, shoot.","Lucky."] },
+    N: { bid:["By the numbers.","Trust the count."], pass:["Nothing to say yet.","Patience."], win:["Counted and collected.","As planned."], lose:["Noted. Adjusting."] },
+    E: { bid:["Textbook, naturally.","The literature supports this."], pass:["A disciplined pass.","Correct procedure."], win:["Precisely as Culbertson wrote.","Order restored."], lose:["Irregular. Most irregular."] }
+  };
+  function say(seat, kind){
+    if (!LINES[seat]) return;
+    var lines = LINES[seat][kind] || [];
+    if (!lines.length) return;
+    var b = $('bubble-'+seat);
+    if (b){ b.textContent = lines[Math.floor(Math.random()*lines.length)]; b.style.animation='none'; void b.offsetWidth; b.style.animation=''; }
+    var face = document.querySelector('#player-'+seat+' .face');
+    if (face && (kind==='win' || kind==='lose')){
+      face.classList.remove('celebrate','sulk'); void face.offsetWidth;
+      face.classList.add(kind==='win' ? 'celebrate' : 'sulk');
+    }
+  }
+  function setActive(seat){
+    ['N','E','W'].forEach(function(s){ var p=$('player-'+s); if(p) p.classList.toggle('active', s===seat); });
+  }
   function suitLen(h,s){ return h.filter(function(c){ return c.s===s; }).length; }
   var STRAINS = ['♣','♦','♥','♠','NT'];
   var auction = [], dealer = 'S', contract = null, declarer = null;
@@ -346,11 +388,13 @@
         b.addEventListener('click', function(){ auction.push({seat:'S',level:level,strain:strain}); nextBidder(); });
         btns.appendChild(b);
       });
+      setActive(null);
       msg('Your bid, Mat.');
       $('bidbox').scrollIntoView({behavior:'smooth', block:'center'});
     } else {
       msg(NAMES[seat] + ' is bidding…');
-      setTimeout(function(){ auction.push(aiBid(seat)); nextBidder(); }, 700);
+      setActive(seat);
+      setTimeout(function(){ var b=aiBid(seat); auction.push(b); say(seat, b.pass?'pass':'bid'); nextBidder(); }, 700);
     }
   }
   function finishAuction(){
