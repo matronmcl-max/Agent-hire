@@ -124,7 +124,7 @@
 <div class="lesson" id="bidbox" hidden></div>
 
 <div class="scorebar">
-  <span class="chip">Trump: <span class="gold" id="trump">—</span></span>
+  <span class="chip" style="border-color:var(--gold);font-size:1.1rem">Contract: <span class="gold" id="contract">—</span></span>
   <span class="chip">Your points: <span class="gold" id="points">—</span></span>
   <span class="chip">Tricks — You: <span class="gold" id="tricks-us">0</span> · Them: <span class="gold" id="tricks-them">0</span></span>
   <span class="chip">Total score — You: <span class="gold" id="score-us">0</span> · Them: <span class="gold" id="score-them">0</span> · Hands: <span class="gold" id="hands-played">0</span></span>
@@ -220,7 +220,7 @@
       var who = document.createElement('div'); who.className='who'; who.textContent = NAMES[p.seat];
       slot.appendChild(who); t.appendChild(slot);
     });
-    $('trump').textContent = trump || '—';
+    $('contract').textContent = contract ? (contract.level + contract.strain + ' by ' + NAMES[declarer] + ' · need ' + (6+contract.level) + ' tricks') : 'bidding…';
     $('points').textContent = hands.S.length ? points(hands.S) + ' (North ' + points(hands.N) + ')' : '—';
     $('tricks-us').textContent = tricksUs;
     $('tricks-them').textContent = tricksThem;
