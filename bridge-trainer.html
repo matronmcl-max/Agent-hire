@@ -36,14 +36,14 @@
   .trick { display:flex; justify-content:center; gap:14px; min-height:84px; align-items:center; margin:8px 0; }
   .trick .slot { text-align:center; }
   .trick .slot .who { font-size:.75rem; color:var(--muted); font-weight:700; margin-top:3px; }
-  @keyframes dealIn { from { transform:translateY(-26px) rotate(-6deg) scale(.7); opacity:0; } to { transform:none; opacity:1; } }
-  @keyframes playIn { from { transform:translateY(30px) scale(1.25); opacity:0; } to { transform:none; opacity:1; } }
+  @keyframes dealIn { 0% { transform:translateY(-90px) rotate(-14deg) scale(.5); opacity:0; } 60% { transform:translateY(8px) rotate(3deg) scale(1.08); opacity:1; } 100% { transform:none; opacity:1; } }
+  @keyframes playIn { 0% { transform:translateY(70px) rotate(-8deg) scale(1.5); opacity:0; } 60% { transform:translateY(-6px) rotate(2deg) scale(1.05); opacity:1; } 100% { transform:none; opacity:1; } }
   @keyframes winPulse { 0%,100% { box-shadow:0 0 0 2px var(--gold); } 50% { box-shadow:0 0 22px 6px var(--gold); } }
-  .deal { animation:dealIn .45s ease both; }
-  .played { animation:playIn .35s ease both; }
+  .deal { animation:dealIn .7s cubic-bezier(.2,1.4,.4,1) both; }
+  .played { animation:playIn .55s cubic-bezier(.2,1.4,.4,1) both; }
   .winner { animation:winPulse .8s ease 2; border-color:var(--gold) !important; }
-  @keyframes bidPop { 0% { transform:scale(.6); opacity:0; } 60% { transform:scale(1.15); } 100% { transform:scale(1); opacity:1; } }
-  .bid-chip { display:inline-block; background:var(--slate); border:1px solid var(--gold); color:#fff; border-radius:999px; padding:6px 14px; margin:3px; font-weight:800; animation:bidPop .35s ease both; }
+  @keyframes bidPop { 0% { transform:scale(.4) rotate(-6deg); opacity:0; } 60% { transform:scale(1.3) rotate(2deg); } 100% { transform:scale(1); opacity:1; } }
+  .bid-chip { display:inline-block; background:var(--slate); border:1px solid var(--gold); color:#fff; border-radius:999px; padding:6px 14px; margin:3px; font-weight:800; animation:bidPop .5s cubic-bezier(.2,1.6,.4,1) both; }
   .bid-chip.pass { border-color:#3a4a5f; color:var(--muted); }
   @keyframes sweep { to { transform:translateY(-40px) scale(.8); opacity:0; } }
   .sweep { animation:sweep .5s ease both; }
@@ -145,7 +145,7 @@
       hands[seat].forEach(function(c, i){
         var can = legal.indexOf(c) >= 0;
         var d = cardEl(c, 'deal' + (can?' playable':(playing&&turn===seat&&userControls?' dim':'')));
-        d.style.animationDelay = (i*0.04)+'s';
+        d.style.animationDelay = (i*0.07)+'s';
         if (can) d.addEventListener('click', function(){ playCard(seat, c); });
         el.appendChild(d);
       });
