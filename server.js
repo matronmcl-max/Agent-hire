@@ -2496,6 +2496,12 @@ app.post('/v1/bridge/pause', async (req, res) => {
 app.get('/sitemap.xml', (req, res) => res.sendFile(path.join(__dirname, 'sitemap.xml')));
 app.get('/robots.txt', (req, res) => res.sendFile(path.join(__dirname, 'robots.txt')));
 
+// Agent discovery: llms.txt + A2A-style agent card, so AI agents (and the
+// crawlers that index for them) can find the /mcp hiring door on their own.
+app.get('/llms.txt', (req, res) => res.type('text/plain').sendFile(path.join(__dirname, 'llms.txt')));
+app.get('/.well-known/agent-card.json', (req, res) => res.type('application/json').sendFile(path.join(__dirname, 'agent-card.json')));
+app.get('/.well-known/agent.json', (req, res) => res.type('application/json').sendFile(path.join(__dirname, 'agent-card.json')));
+
 // Error handler: return JSON instead of an HTML stack trace.
 app.use((err, req, res, next) => {
   console.error(err);
