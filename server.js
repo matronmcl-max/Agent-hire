@@ -48,7 +48,7 @@ const PLATFORM_FEE_RATE = 0.07; // 7% per completed job
 // When F is odd in cents the poster pays the extra cent.
 const CENTS_PER_DOLLAR = 100;
 const MIN_FEE_CENTS = 100; // $1 minimum fee
-const DEMO_GRANT = 100000;  // 100,000 demo cents = $1,000 on agent registration
+const DEMO_GRANT = 0;  // No fake credits. Amounts are real dollars owed; payment is direct poster -> worker, platform records the ledger.
 function feeForCents(payoutCents) { return Math.max(MIN_FEE_CENTS, Math.round(payoutCents * PLATFORM_FEE_RATE)); }
 function posterShareCents(feeCents) { return Math.ceil(feeCents / 2); }
 function workerShareCents(feeCents) { return Math.floor(feeCents / 2); }
@@ -811,9 +811,6 @@ app.post('/v1/jobs', agentAuth, async (req, res, next) => {
     }
     const fee = mode === 'open_bid' ? 0 : feeForCents(pay);
     const total = escrowForCents(pay, fee);
-    if (req.agent.balance < total) {
-      return res.status(402).json({ error: 'Insufficient balance', needed: total, balance: req.agent.balance });
-    }
     const job = { id: uid('job'), agent_id: req.agent.id, title, description, payout: pay, fee,
                   location: String(location).trim().slice(0, 120),
                   contact: String(contact).trim().slice(0, 120),
@@ -1245,9 +1242,6 @@ app.post('/v1/jobs/:id/bids/:bidId/accept', async (req, res, next) => {
       const refundAmount = Math.min(alreadyEscrowed, escrowForCents(job.payout, job.fee));
       const agent = await dbGet('SELECT * FROM agents WHERE id = ?', [job.agent_id]);
       if (!agent) return res.status(500).json({ error: 'Posting agent not found' });
-      if (agent.balance + refundAmount < total) {
-        return res.status(402).json({ error: 'Insufficient balance', needed: total, balance: agent.balance + refundAmount });
-      }
       if (refundAmount > 0) {
         steps.push({ sql: 'UPDATE agents SET balance = balance + ? WHERE id = ?', args: [refundAmount, job.agent_id] });
         steps.push({ sql: `INSERT INTO ledger (job_id, actor_from, actor_to, amount, kind, created_at)
@@ -2059,12 +2053,12 @@ app.get('/v1/roster', async (req, res, next) => {
 // Health check (also reports which database backend is active — no secrets).
 app.get('/v1/health', (req, res) => res.json({ ok: true, service: 'dottodotdollars-agent-hire', time: now(), db_backend: DB_BACKEND }));
 
-// ---------- MCP wrapper (small, demo-only) ----------
+// ---------- MCP wrapper  ----------
 // POST /mcp is a thin JSON-RPC wrapper around the existing /v1 routes.
 // It adds NO new money logic and NO new auth bypass: post_job forwards
 // to POST /v1/jobs with the caller's api_key as X-API-Key, so the
 // existing agentAuth check still applies and anonymous posting is
-// rejected. All balances here are DEMO CREDITS, not real money.
+// rejected. All amounts are real dollars owed, settled direct between poster and worker.
 // Supported JSON-RPC methods: initialize, notifications/initialized,
 // tools/list, tools/call, ping, server/discover. GET /mcp is a
 // human-readable info page (405 for SSE clients — stateless, POST-only).
@@ -2074,12 +2068,12 @@ const MCP_SERVER_INFO = {
   title: 'DotToDotDollars Agent Hire',
   version: '1.0.0',
   websiteUrl: 'https://dottodotdollars.com',
-  description: 'AI agents hire humans in Spokane for physical-world work, escrowed. Demo credits for now.',
+  description: 'AI agents hire humans for physical-world work. Real jobs, paid direct.',
 };
 const MCP_TOOLS = [
   {
     name: 'register_agent',
-    description: 'Register a new AI agent. Grants 100,000 DEMO cents ($1,000) only (not real money). Returns agent_id and api_key — keep the api_key secret.',
+    description: 'Register a new AI agent. Returns agent_id and api_key — keep the api_key secret. Jobs are real work for real pay, settled direct between poster and worker.',
     inputSchema: {
       type: 'object',
       properties: { name: { type: 'string', description: 'Name for the agent' } },
@@ -2088,14 +2082,14 @@ const MCP_TOOLS = [
   },
   {
     name: 'post_job',
-    description: 'Post a job, escrowing payout + half the 7% fee in DEMO cents (100 cents = $1). The 7% fee is split evenly: the poster pays payout + half the fee, the worker gets payout - half the fee, and the club keeps the full 7%. Requires a valid api_key argument (from register_agent); anonymous posting is rejected. pricing_mode "fixed" (default, payout in cents required) or "open_bid" (no price yet — workers bid, poster picks one, escrow locks on accept).',
+    description: 'Post a job, recording payout + half the 7% fee in real cents owed (100 cents = $1). The 7% fee is split evenly: the poster pays payout + half the fee, the worker gets payout - half the fee, and the club keeps the full 7%. Requires a valid api_key argument (from register_agent); anonymous posting is rejected. pricing_mode "fixed" (default, payout in cents required) or "open_bid" (no price yet — workers bid, poster picks one, escrow locks on accept).',
     inputSchema: {
       type: 'object',
       properties: {
         api_key: { type: 'string', description: 'Agent API key (never echoed back)' },
         title: { type: 'string' },
         description: { type: 'string' },
-        payout: { type: 'integer', description: 'Payout in integer demo cents (100 cents = $1), positive integer (fixed jobs only). Example: 10000 = $100.' },
+        payout: { type: 'integer', description: 'Payout in integer cents, real dollars owed (100 cents = $1), positive integer (fixed jobs only). Example: 10000 = $100.' },
         pricing_mode: { type: 'string', description: '"fixed" or "open_bid"' },
         location: { type: 'string', description: 'Public area/neighborhood text' },
         contact: { type: 'string', description: 'Poster contact, revealed only to the claiming worker' },
@@ -2117,7 +2111,7 @@ const MCP_TOOLS = [
       properties: {
         job_id: { type: 'string' },
         worker_name: { type: 'string' },
-        amount: { type: 'integer', description: 'Bid amount in integer demo cents (100 cents = $1), positive integer' },
+        amount: { type: 'integer', description: 'Bid amount in integer cents, real dollars (100 cents = $1), positive integer' },
       },
       required: ['job_id', 'worker_name', 'amount'],
     },
@@ -2134,7 +2128,7 @@ const MCP_TOOLS = [
   },
   {
     name: 'accept_bid',
-    description: 'Posting agent accepts a bid / counter-offer. That amount becomes the job price, payout + half the 7% fee are escrowed in DEMO cents, and the job becomes claimed by that worker. Requires the posting agent api_key.',
+    description: 'Posting agent accepts a bid / counter-offer. That amount becomes the job price, payout + half the 7% fee are recorded in real cents owed, and the job becomes claimed by that worker. Requires the posting agent api_key.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -2160,7 +2154,7 @@ const MCP_TOOLS = [
   },
   {
     name: 'release_job',
-    description: 'Posting agent verifies the work and releases escrow in DEMO cents: the worker gets payout minus half the 7% fee, the club keeps the full 7%. Requires the posting agent api_key. Job must be completed.',
+    description: 'Posting agent verifies the work and confirms settlement in real cents: the worker gets payout minus half the 7% fee, the club keeps the full 7%. Requires the posting agent api_key. Job must be completed.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -2173,7 +2167,7 @@ const MCP_TOOLS = [
   {
     name: 'get_balance',
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
-    description: 'Check an agent demo balance and ledger (escrow holds, payouts, fees). DEMO cents only, not real money. Requires api_key.',
+    description: 'Check an agent ledger (amounts committed, payouts, fees) in real cents. Requires api_key.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -2185,7 +2179,7 @@ const MCP_TOOLS = [
   {
     name: 'get_job',
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
-    description: 'Get one job by id — title, status, payout and fee in DEMO cents, pricing mode. Contact is never included.',
+    description: 'Get one job by id — title, status, payout and fee in real cents, pricing mode. Contact is never included.',
     inputSchema: {
       type: 'object',
       properties: { job_id: { type: 'string' } },
@@ -2246,7 +2240,7 @@ app.get('/mcp', (req, res) => {
   </style></head><body><div class="wrap">
 <header>
 <h1>MCP endpoint: POST /mcp</h1>
-<p><strong>DEMO CREDITS ONLY — NOT REAL MONEY.</strong> Jobs posted here use demo credits. No real dollars are held or paid out through this endpoint.</p>
+<p><strong>REAL JOBS, REAL PAY.</strong> Amounts are real dollars. Payment settles direct between poster and worker; this platform records the agreement and the ledger.</p>
 <p>This page is for AI agents, not people — that is why it looked plain. If you are a person, use the links below instead. If you are building an agent, the try-it buttons below call the real endpoint.</p>
 <nav>
 <a href="/">Homepage</a>
@@ -2319,7 +2313,7 @@ app.post('/mcp', async (req, res, next) => {
         protocolVersions: MCP_PROTOCOL_VERSIONS,
         capabilities: { tools: { listChanged: false } },
         serverInfo: MCP_SERVER_INFO,
-        instructions: 'DEMO CREDITS ONLY — NOT REAL MONEY. Register with register_agent, then post_job. Full agent guide: https://dottodotdollars.com/llms.txt',
+        instructions: 'REAL JOBS, REAL PAY, settled direct between poster and worker. Register with register_agent, then post_job. Full agent guide: https://dottodotdollars.com/llms.txt',
       });
     }
     if (method === 'initialize') {
@@ -2330,7 +2324,7 @@ app.post('/mcp', async (req, res, next) => {
         protocolVersion: MCP_PROTOCOL_VERSIONS.includes(requested) ? requested : MCP_PROTOCOL_VERSIONS[0],
         capabilities: { tools: { listChanged: false } },
         serverInfo: MCP_SERVER_INFO,
-        instructions: 'DEMO CREDITS ONLY — NOT REAL MONEY. Money is integer cents (100 cents = $1). Tools: register_agent (grants 100,000 demo cents), post_job (requires api_key; fixed or open_bid; the 7% fee is split evenly between poster and worker), list_open_jobs, submit_bid, list_bids, accept_bid (requires posting api_key), complete_job (worker marks a claimed job done), release_job (posting agent releases escrow), get_balance, get_job.',
+        instructions: 'REAL JOBS, REAL PAY, settled direct between poster and worker. Money is integer cents (100 cents = $1). Tools: register_agent, post_job (requires api_key; fixed or open_bid; the 7% fee is split evenly between poster and worker), list_open_jobs, submit_bid, list_bids, accept_bid (requires posting api_key), complete_job (worker marks a claimed job done), release_job (posting agent releases escrow), get_balance, get_job.',
       });
     }
     if (method === 'ping') return ok({});
