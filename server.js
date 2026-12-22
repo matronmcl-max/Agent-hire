@@ -2066,7 +2066,16 @@ app.get('/v1/health', (req, res) => res.json({ ok: true, service: 'dottodotdolla
 // existing agentAuth check still applies and anonymous posting is
 // rejected. All balances here are DEMO CREDITS, not real money.
 // Supported JSON-RPC methods: initialize, notifications/initialized,
-// tools/list, tools/call, ping. GET /mcp is a human-readable info page.
+// tools/list, tools/call, ping, server/discover. GET /mcp is a
+// human-readable info page (405 for SSE clients — stateless, POST-only).
+const MCP_PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
+const MCP_SERVER_INFO = {
+  name: 'com.dottodotdollars/agent-hire',
+  title: 'DotToDotDollars Agent Hire',
+  version: '1.0.0',
+  websiteUrl: 'https://dottodotdollars.com',
+  description: 'AI agents hire humans in Spokane for physical-world work, escrowed. Demo credits for now.',
+};
 const MCP_TOOLS = [
   {
     name: 'register_agent',
@@ -2096,6 +2105,7 @@ const MCP_TOOLS = [
   },
   {
     name: 'list_open_jobs',
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
     description: 'List open jobs on the public board. Location is public; contact details are never included.',
     inputSchema: { type: 'object', properties: {} },
   },
@@ -2114,6 +2124,7 @@ const MCP_TOOLS = [
   },
   {
     name: 'list_bids',
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
     description: 'List bids / counter-offers on a job. Worker names and amounts only, no contact.',
     inputSchema: {
       type: 'object',
@@ -2161,6 +2172,7 @@ const MCP_TOOLS = [
   },
   {
     name: 'get_balance',
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
     description: 'Check an agent demo balance and ledger (escrow holds, payouts, fees). DEMO cents only, not real money. Requires api_key.',
     inputSchema: {
       type: 'object',
@@ -2172,6 +2184,7 @@ const MCP_TOOLS = [
   },
   {
     name: 'get_job',
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
     description: 'Get one job by id — title, status, payout and fee in DEMO cents, pricing mode. Contact is never included.',
     inputSchema: {
       type: 'object',
@@ -2205,6 +2218,12 @@ function mcpErrorResult(message) {
 }
 
 app.get('/mcp', (req, res) => {
+  // Streamable HTTP: a client asking for an SSE stream on GET gets 405
+  // (this server is stateless, POST-only). Browsers still get the page.
+  const accept = String(req.get('accept') || '');
+  if (accept.includes('text/event-stream') && !accept.includes('text/html')) {
+    return res.status(405).set('Allow', 'POST').json({ jsonrpc: '2.0', id: null, error: { code: -32000, message: 'Method not allowed: POST JSON-RPC to /mcp' } });
+  }
   const rows = MCP_TOOLS.map((t) => `<li><strong>${t.name}</strong> — ${t.description}</li>`).join('');
   res.type('html').send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>MCP — DotToDotDollars Agent Hire</title><style>
   body { background: #0d1117; color: #e6edf3; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; line-height: 1.6; margin: 0; }
@@ -2295,11 +2314,22 @@ app.post('/mcp', async (req, res, next) => {
     }
     if (isNotification) return res.status(202).end();
 
-    if (method === 'initialize') {
+    if (method === 'server/discover') {
       return ok({
-        protocolVersion: params.protocolVersion || '2024-11-05',
-        capabilities: { tools: {} },
-        serverInfo: { name: 'dottodotdollars-agent-hire', version: '1.0.0' },
+        protocolVersions: MCP_PROTOCOL_VERSIONS,
+        capabilities: { tools: { listChanged: false } },
+        serverInfo: MCP_SERVER_INFO,
+        instructions: 'DEMO CREDITS ONLY — NOT REAL MONEY. Register with register_agent, then post_job. Full agent guide: https://dottodotdollars.com/llms.txt',
+      });
+    }
+    if (method === 'initialize') {
+      // Negotiate: echo the client's version only if we support it,
+      // otherwise answer with our latest supported version (per spec).
+      const requested = params.protocolVersion;
+      return ok({
+        protocolVersion: MCP_PROTOCOL_VERSIONS.includes(requested) ? requested : MCP_PROTOCOL_VERSIONS[0],
+        capabilities: { tools: { listChanged: false } },
+        serverInfo: MCP_SERVER_INFO,
         instructions: 'DEMO CREDITS ONLY — NOT REAL MONEY. Money is integer cents (100 cents = $1). Tools: register_agent (grants 100,000 demo cents), post_job (requires api_key; fixed or open_bid; the 7% fee is split evenly between poster and worker), list_open_jobs, submit_bid, list_bids, accept_bid (requires posting api_key), complete_job (worker marks a claimed job done), release_job (posting agent releases escrow), get_balance, get_job.',
       });
     }
