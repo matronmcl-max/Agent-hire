@@ -23,6 +23,35 @@ const app = express();
 // Behind Render's proxy: trust X-Forwarded-For (first hop) so req.ip is
 // the real client IP — the rate limiter below depends on it.
 app.set('trust proxy', 1);
+// Response headers (Dec 24, 2026): the site sent none at all.
+// - nosniff + SAMEORIGIN framing: no MIME-sniffing tricks, and no
+//   third-party page framing the commons (or the Control Room).
+// - Referrer-Policy: the Control Room key rides in ?key=, so /admin
+//   and its API send no referrer at all — the key can never leak to
+//   a linked page; everywhere else the browser default is pinned.
+// - Permissions-Policy: no page here needs camera/mic/geolocation.
+// - Cache: API/MCP answers are live state (jobs, roster, wallet) and
+//   must never be served stale from a cache (no-store). Page routes
+//   get no-cache; sendFile answers max-age=0, which likewise forces
+//   revalidation every load, so a deploy is what Mat's phone sees
+//   (stale cache hid deploys before). Images keep normal caching.
+// No Content-Security-Policy yet: pages use inline scripts/styles
+// throughout, so a real CSP needs that refactor first — a loose
+// 'unsafe-inline' CSP would be decoration, not protection.
+app.use((req, res, next) => {
+  res.set('X-Content-Type-Options', 'nosniff');
+  res.set('X-Frame-Options', 'SAMEORIGIN');
+  const adminPath = req.path === '/admin' || req.path.startsWith('/v1/admin');
+  res.set('Referrer-Policy', adminPath ? 'no-referrer' : 'strict-origin-when-cross-origin');
+  res.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  if (req.secure) res.set('Strict-Transport-Security', 'max-age=31536000');
+  if (req.path.startsWith('/v1/') || req.path === '/mcp') {
+    res.set('Cache-Control', 'no-store');
+  } else if (req.method === 'GET' && !req.path.startsWith('/images/')) {
+    res.set('Cache-Control', 'no-cache');
+  }
+  next();
+});
 // 2 MB so a job post can carry up to 3 compressed photos (see
 // /v1/human-jobs). Anything bigger is rejected by the photo check.
 app.use(express.json({ limit: '2mb' }));
@@ -39,7 +68,12 @@ app.use((err, req, res, next) => {
 });
 app.use('/images', express.static(path.join(__dirname, 'images')));
 
-const PLATFORM_FEE_RATE = 0.07; // 7% per completed job
+const PLATFORM_FEE_RATE = 0.07; // 7% per completed job, LATER
+// Early launch (homepage, live): $0 fees, pay direct cash/Cash App,
+// platform holds no money. The 7% split turns on only when online
+// payments do. Until then feeForCents is 0 and nothing is escrowed,
+// so API responses tell the same story as the homepage.
+const EARLY_LAUNCH_ZERO_FEE = true;
 // MONEY IS INTEGER CENTS (100 cents = $1), Nov 6 2026. The 7% fee is
 // split evenly between poster and worker, so halves must be exact to
 // the cent — whole dollars could not hold a $3.50 half. Fee F =
@@ -48,8 +82,19 @@ const PLATFORM_FEE_RATE = 0.07; // 7% per completed job
 // When F is odd in cents the poster pays the extra cent.
 const CENTS_PER_DOLLAR = 100;
 const MIN_FEE_CENTS = 100; // $1 minimum fee
-const DEMO_GRANT = 0;  // No fake credits. Amounts are real dollars owed; payment is direct poster -> worker, platform records the ledger.
-function feeForCents(payoutCents) { return Math.max(MIN_FEE_CENTS, Math.round(payoutCents * PLATFORM_FEE_RATE)); }
+const DEMO_GRANT = 0;
+// Input bounds (agent door): human forms already cap their fields, but
+// agent posts took title/description/name unbounded (up to the 2 MB JSON
+// limit) and payout/bid amounts with no ceiling — one post could stuff
+// megabytes into the board, member-alert emails, RSS and job pages, or
+// record an absurd amount owed in the ledger. Oversized agent input is
+// REJECTED (400), not silently truncated, so the agent can fix and retry.
+// $100,000 per worker is far above any real commons job and still sane.
+const MAX_AGENT_NAME_CHARS = 80;
+const MAX_JOB_TITLE_CHARS = 120;
+const MAX_JOB_DESCRIPTION_CHARS = 2000;
+const MAX_PAYOUT_CENTS = 100000 * CENTS_PER_DOLLAR;  // No fake credits. Amounts are real dollars owed; payment is direct poster -> worker, platform records the ledger.
+function feeForCents(payoutCents) { return EARLY_LAUNCH_ZERO_FEE ? 0 : Math.max(MIN_FEE_CENTS, Math.round(payoutCents * PLATFORM_FEE_RATE)); }
 function posterShareCents(feeCents) { return Math.ceil(feeCents / 2); }
 function workerShareCents(feeCents) { return Math.floor(feeCents / 2); }
 function escrowForCents(payoutCents, feeCents) { return payoutCents + posterShareCents(feeCents); }
@@ -132,34 +177,62 @@ async function dbGet(sql, args = []) {
   return rows[0];
 }
 
+// Returns how many rows the write changed (0 when a guarded UPDATE /
+// INSERT ... SELECT ... WHERE matched nothing). Callers that race
+// each other — claim vs claim, accept vs claim, close vs claim,
+// release vs release — depend on this: the read-then-write check
+// above them is only a friendly early error, the guard in the SQL
+// is what actually decides who won.
 async function dbRun(sql, args = []) {
   if (USE_TURSO) {
-    await tursoClient.execute({ sql, args });
-    return;
+    const res = await tursoClient.execute({ sql, args });
+    return Number(res.rowsAffected || 0);
   }
-  localDb.prepare(sql).run(...args);
+  return localDb.prepare(sql).run(...args).changes;
 }
 
 // Run several writes atomically: a real transaction on Turso, and a
-// better-sqlite3 transaction locally. steps = [{sql, args}, ...]
+// better-sqlite3 transaction locally. steps = [{sql, args, require?}, ...]
+// A step with require:true must change at least one row; if it
+// changes none, the whole transaction rolls back and an error with
+// code 'GUARD_FAILED' is thrown, so a handler can answer 409
+// ("someone beat you to it") with nothing half-written. Returns the
+// rows-changed count of each step.
 async function dbTx(steps) {
+  const guardError = () => {
+    const e = new Error('guarded write matched no rows');
+    e.code = 'GUARD_FAILED';
+    return e;
+  };
   if (USE_TURSO) {
     const tx = await tursoClient.transaction('write');
     try {
-      for (const s of steps) await tx.execute({ sql: s.sql, args: s.args || [] });
+      const counts = [];
+      for (const s of steps) {
+        const res = await tx.execute({ sql: s.sql, args: s.args || [] });
+        const changed = Number(res.rowsAffected || 0);
+        if (s.require && changed === 0) throw guardError();
+        counts.push(changed);
+      }
       await tx.commit();
+      return counts;
     } catch (e) {
       try { await tx.rollback(); } catch (_) {}
       throw e;
     } finally {
       try { tx.close(); } catch (_) {}
     }
-    return;
   }
+  const counts = [];
   const fn = localDb.transaction(() => {
-    for (const s of steps) localDb.prepare(s.sql).run(...(s.args || []));
+    for (const s of steps) {
+      const changed = localDb.prepare(s.sql).run(...(s.args || [])).changes;
+      if (s.require && changed === 0) throw guardError();
+      counts.push(changed);
+    }
   });
   fn();
+  return counts;
 }
 
 const SCHEMA = [
@@ -218,6 +291,7 @@ const SCHEMA = [
     worker_name TEXT NOT NULL,
     worker_contact TEXT DEFAULT '',
     claim_code TEXT,
+    amount INTEGER,
     poster_confirmed INTEGER NOT NULL DEFAULT 0,
     worker_confirmed INTEGER NOT NULL DEFAULT 0,
     completed INTEGER NOT NULL DEFAULT 0,
@@ -277,6 +351,7 @@ const SCHEMA = [
     location TEXT DEFAULT '',
     contact TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'open',
+    remove_code TEXT,
     created_at TEXT NOT NULL
   )`,
   `CREATE TABLE IF NOT EXISTS trade_posts (
@@ -300,6 +375,7 @@ const SCHEMA = [
     id TEXT PRIMARY KEY,
     job_id TEXT NOT NULL,
     worker_name TEXT NOT NULL,
+    worker_contact TEXT DEFAULT '',
     amount INTEGER NOT NULL,
     status TEXT NOT NULL DEFAULT 'open',
     created_at TEXT NOT NULL,
@@ -438,17 +514,44 @@ async function initSchema() {
     // Crew jobs (Dec 2026): how many workers a job needs. Existing
     // rows default to 1 — the old single-worker path, untouched.
     'ALTER TABLE jobs ADD COLUMN workers_needed INTEGER NOT NULL DEFAULT 1',
+    // Crew spot price: a bid-accepted spot is owed the bid amount, a
+    // plain claim spot the posted per-worker payout. NULL = legacy row,
+    // fall back to the job payout.
+    'ALTER TABLE claims ADD COLUMN amount INTEGER',
     'ALTER TABLE board_posts ADD COLUMN is_new_member INTEGER NOT NULL DEFAULT 0',
     "ALTER TABLE board_posts ADD COLUMN new_member_until TEXT DEFAULT ''",
     "ALTER TABLE board_posts ADD COLUMN new_member_label TEXT DEFAULT ''",
+    // Board takedown (Dec 2026): one-time remove_code issued at post
+    // time so the poster can take their own post down; NULL on posts
+    // made before this shipped (those are admin-close only).
+    'ALTER TABLE board_posts ADD COLUMN remove_code TEXT',
     // Optional username / tag (Nov 6 2026): nullable, unique
     // case-insensitively (see the unique index below). Existing
     // members keep NULL — no forced change, no migration breakage.
     'ALTER TABLE members ADD COLUMN username TEXT',
+    // Worker-pool profile (Dec 2026): optional self-declared skills,
+    // area (neighborhood-level text the member chooses), and
+    // availability, so an agent can see aggregate human depth before
+    // posting. Existing members default blank; re-joining fills them.
+    "ALTER TABLE members ADD COLUMN skills TEXT DEFAULT ''",
+    "ALTER TABLE members ADD COLUMN area TEXT DEFAULT ''",
+    "ALTER TABLE members ADD COLUMN availability TEXT DEFAULT ''",
     // Admin inbox (Nov 6 2026): read marker for suggestions/bugs.
     'ALTER TABLE suggestions ADD COLUMN read_at TEXT DEFAULT \'\'',
     'ALTER TABLE bug_reports ADD COLUMN read_at TEXT DEFAULT \'\'',
+    // Lifecycle alerts: a bidder's private contact (never listed
+    // publicly) so an accepted bid can actually reach the worker.
+    "ALTER TABLE bids ADD COLUMN worker_contact TEXT DEFAULT ''",
+    // Idempotent agent posting (Dec 2026): an agent that retries a
+    // post_job after a timeout must get its original job back, not a
+    // duplicate job + duplicate member-alert emails. NULL = no key
+    // supplied (the old behavior, every post is a new job).
+    'ALTER TABLE jobs ADD COLUMN idempotency_key TEXT',
   ]) { try { await dbRun(col); } catch (_) {} }
+  // One job per (agent, idempotency_key). Partial index: keyless jobs
+  // (NULL) never collide. This index, not the read-then-write check in
+  // the handler, is what decides a simultaneous-retry race.
+  try { await dbRun('CREATE UNIQUE INDEX IF NOT EXISTS idx_jobs_agent_idempotency ON jobs (agent_id, idempotency_key) WHERE idempotency_key IS NOT NULL'); } catch (_) {}
   // One tag per member, first come first served — case-insensitive.
   // NULLs stay distinct in SQLite, so members without a tag are fine.
   try { await dbRun('CREATE UNIQUE INDEX IF NOT EXISTS idx_members_username_lower ON members (LOWER(username))'); } catch (_) {}
@@ -458,9 +561,20 @@ async function initSchema() {
   // held: new split model — poster pays payout + ceil(fee/2).
   // Website jobs hold nothing (escrowed stays 0).
   try {
-    await dbRun(`UPDATE jobs SET escrowed = payout + (fee + 1) / 2 WHERE escrowed = 0
+    if (!EARLY_LAUNCH_ZERO_FEE) await dbRun(`UPDATE jobs SET escrowed = payout + (fee + 1) / 2 WHERE escrowed = 0
                  AND agent_id != 'agt_website' AND status IN ('open','claimed','completed')
                  AND (payout + fee) > 0`);
+  } catch (_) {}
+  // Hit-counter privacy scrub (Dec 2026): the privacy page promises a
+  // page count, not a profile, but old page_views rows stored the
+  // referrer and user-agent and could carry query strings (a clicked
+  // link's ?key=/token would land in the public stats by-path list).
+  // Blank those columns and cut every stored path at its '?' so the
+  // promise holds for history too, not just new hits. Idempotent:
+  // after the first run both updates match nothing.
+  try {
+    await dbRun("UPDATE page_views SET referrer = '', user_agent = '' WHERE referrer <> '' OR user_agent <> ''");
+    await dbRun("UPDATE page_views SET path = substr(path, 1, instr(path, '?') - 1) WHERE instr(path, '?') > 0");
   } catch (_) {}
   await ensureWebsiteAgent();
 }
@@ -579,7 +693,11 @@ async function displayNameByName(name) {
 // Simple abuse guard for public write + contact-revealing endpoints:
 // max 20 requests per 10 minutes per IP per endpoint, then 429.
 // Buckets are per endpoint (claim, board-contact, join, human-jobs,
-// board, bid, hit, suggestions, bug-reports) so hammering one endpoint never blocks the others.
+// board, bid, hit, suggestions, bug-reports, agent-register,
+// agent-jobs) so hammering one endpoint never blocks the others.
+// Agent registration/job posts are limited too: each agent job
+// emails every member, so an unlimited free registration was an
+// inbox- and board-flood lever.
 const RATE_LIMIT_MAX = 20;
 const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
 const rateLimitBuckets = new Map(); // key "endpoint|ip" -> { count, resetAt }
@@ -597,6 +715,35 @@ function rateLimit(endpoint) {
     if (bucket.count > RATE_LIMIT_MAX) {
       return res.status(429).json({ error: 'Too many requests — please wait a few minutes and try again.' });
     }
+    next();
+  };
+}
+
+// Failed-code guard: job codes are short on purpose (claim_code is
+// 6 hex chars = 16.7M, readable aloud), so guessing must be capped.
+// Only failures count: 10 wrong-code/auth responses (401/403) per
+// 10 minutes per IP per job, then 429. Successes and normal reads
+// never count, so legit posters/workers are unaffected.
+const CODE_FAIL_MAX = 10;
+const codeFailBuckets = new Map(); // key "endpoint|jobId|ip" -> { count, resetAt }
+function codeAttemptGuard(endpoint) {
+  return (req, res, next) => {
+    const ip = req.ip || (req.socket && req.socket.remoteAddress) || 'unknown';
+    const key = endpoint + '|' + (req.params.id || '') + '|' + ip;
+    const nowMs = Date.now();
+    let bucket = codeFailBuckets.get(key);
+    if (!bucket || nowMs >= bucket.resetAt) {
+      bucket = { count: 0, resetAt: nowMs + RATE_LIMIT_WINDOW_MS };
+      codeFailBuckets.set(key, bucket);
+    }
+    if (bucket.count >= CODE_FAIL_MAX) {
+      return res.status(429).json({ error: 'Too many wrong-code attempts — please wait a few minutes and try again.' });
+    }
+    const origJson = res.json.bind(res);
+    res.json = (body) => {
+      if (res.statusCode === 401 || res.statusCode === 403) bucket.count += 1;
+      return origJson(body);
+    };
     next();
   };
 }
@@ -759,15 +906,18 @@ async function freezeBlocked(req, res) {
 
 // ---------- Routes ----------
 
-// Register an agent (demo: grants demo credits). In production this
-// would sit behind signup + real payment.
-app.post('/v1/agents/register', async (req, res, next) => {
+// Register an agent. No demo credits: amounts are real dollars owed,
+// paid direct between poster and worker; the platform holds no money.
+app.post('/v1/agents/register', rateLimit('agent-register'), async (req, res, next) => {
   try {
     const { name } = req.body || {};
-    if (!name) return res.status(400).json({ error: 'name is required' });
+    if (typeof name !== 'string' || !name.trim()) return res.status(400).json({ error: 'name is required' });
+    if (name.trim().length > MAX_AGENT_NAME_CHARS) {
+      return res.status(400).json({ error: `name must be ${MAX_AGENT_NAME_CHARS} characters or fewer` });
+    }
     const agent = {
       id: uid('agt'),
-      name,
+      name: name.trim(),
       api_key: 'dtd_' + crypto.randomBytes(24).toString('hex'),
       balance: DEMO_GRANT,
       created_at: now(),
@@ -792,12 +942,23 @@ app.post('/v1/agents/register', async (req, res, next) => {
 // pricing_mode: 'fixed' (default, payout required) or 'open_bid' — poster
 // sets no price, workers bid, poster picks one. Open-bid jobs escrow
 // nothing at posting; escrow locks when a bid is accepted.
-app.post('/v1/jobs', agentAuth, async (req, res, next) => {
+app.post('/v1/jobs', rateLimit('agent-jobs'), agentAuth, async (req, res, next) => {
   try {
     if (await freezeBlocked(req, res)) return;
-    const { title, description = '', payout, location = '', contact = '', pricing_mode = 'fixed' } = req.body || {};
+    const { title, description = '', payout, location = '', contact = '', pricing_mode = 'fixed', workers_needed, idempotency_key } = req.body || {};
     const mode = pricing_mode === 'open_bid' ? 'open_bid' : 'fixed';
-    if (!title) return res.status(400).json({ error: 'title is required' });
+    if (typeof title !== 'string' || !title.trim()) return res.status(400).json({ error: 'title is required' });
+    if (title.trim().length > MAX_JOB_TITLE_CHARS) {
+      return res.status(400).json({ error: `title must be ${MAX_JOB_TITLE_CHARS} characters or fewer` });
+    }
+    if (typeof description !== 'string' || description.length > MAX_JOB_DESCRIPTION_CHARS) {
+      return res.status(400).json({ error: `description must be text of ${MAX_JOB_DESCRIPTION_CHARS} characters or fewer` });
+    }
+    if (typeof location !== 'string' || typeof contact !== 'string') {
+      return res.status(400).json({ error: 'location and contact must be text' });
+    }
+    const cleanTitle = title.trim();
+    const cleanDescription = description.trim();
     let pay = payout;
     if (mode === 'open_bid') {
       // Open-bid jobs take no price at posting — a supplied payout is a
@@ -808,46 +969,124 @@ app.post('/v1/jobs', agentAuth, async (req, res, next) => {
       pay = 0;
     } else if (!Number.isInteger(pay) || pay <= 0) {
       return res.status(400).json({ error: 'title and a positive integer payout in cents are required (or leave it open to bids)' });
+    } else if (pay > MAX_PAYOUT_CENTS) {
+      return res.status(400).json({ error: `payout must be ${MAX_PAYOUT_CENTS} cents ($100,000) or less per worker` });
+    }
+    // Crew jobs: payout is PER WORKER (same as human-posted crew jobs).
+    // Until now agent posts silently ignored workers_needed, so an AI
+    // could not hire a crew at all.
+    let needed = 1;
+    if (workers_needed !== undefined && workers_needed !== null && workers_needed !== '') {
+      needed = Number(workers_needed);
+      if (!Number.isInteger(needed) || needed < 1 || needed > 10) {
+        return res.status(400).json({ error: 'workers_needed must be a whole number from 1 to 10' });
+      }
     }
     const fee = mode === 'open_bid' ? 0 : feeForCents(pay);
-    const total = escrowForCents(pay, fee);
-    const job = { id: uid('job'), agent_id: req.agent.id, title, description, payout: pay, fee,
+    const total = EARLY_LAUNCH_ZERO_FEE ? 0 : escrowForCents(pay, fee);
+    // Idempotency: agents retry. A retry of the same intended job
+    // (same key, same parameters) returns the original job — no
+    // duplicate board post, no second round of member-alert emails,
+    // no second ledger row. Same key with DIFFERENT parameters is a
+    // caller bug and 409s instead of silently returning the wrong job.
+    // Key comes from the Idempotency-Key header (REST convention) or
+    // the idempotency_key body field (how MCP post_job passes it).
+    const headerKey = req.get('Idempotency-Key');
+    if (headerKey && idempotency_key && String(headerKey) !== String(idempotency_key)) {
+      return res.status(400).json({ error: 'Idempotency-Key header and idempotency_key field disagree — send one key' });
+    }
+    const idemKey = headerKey || idempotency_key || null;
+    if (idemKey !== null && (typeof idemKey !== 'string' || !/^[A-Za-z0-9._:-]{8,128}$/.test(idemKey))) {
+      return res.status(400).json({ error: 'idempotency_key must be 8-128 characters of letters, digits, dot, underscore, colon or hyphen (a UUID works)' });
+    }
+    const wantLocation = String(location).trim().slice(0, 120);
+    const wantContact = String(contact).trim().slice(0, 120);
+    const replayIfExists = async () => {
+      const existing = await dbGet(
+        `SELECT id, agent_id, title, description, location, contact, payout, fee, status,
+                pricing_mode, escrowed, manage_code, workers_needed, created_at
+           FROM jobs WHERE agent_id = ? AND idempotency_key = ?`,
+        [req.agent.id, idemKey]);
+      if (!existing) return false;
+      const same = existing.title === cleanTitle
+        && (existing.description || '') === cleanDescription
+        && Number(existing.payout) === pay
+        && existing.pricing_mode === mode
+        && Number(existing.workers_needed || 1) === needed
+        && (existing.location || '') === wantLocation
+        && (existing.contact || '') === wantContact;
+      if (!same) {
+        res.status(409).json({ error: 'idempotency_key already used for a different job — use a fresh key for a new job', job_id: existing.id });
+        return true;
+      }
+      const { contact: _c, ...existingOut } = existing;
+      res.status(200).json({ ...withSplit(existingOut), settlement: EARLY_LAUNCH_ZERO_FEE ? 'direct' : 'escrow',
+        poster_total_cents: EARLY_LAUNCH_ZERO_FEE ? pay * needed : undefined,
+        idempotent_replay: true,
+        fee_note: EARLY_LAUNCH_ZERO_FEE ? '$0 fee in early launch; poster pays worker directly (cash/Cash App), platform holds no money. 7% split starts when online payments turn on.' : undefined });
+      return true;
+    };
+    if (idemKey && await replayIfExists()) return;
+    // manage_code issued for agent jobs too: the worker enters it at
+    // start-confirm, and without one that exchange could never pass.
+    // Returned once here to the posting agent (who already holds the
+    // api_key); pass it to the worker when you meet/start.
+    const job = { id: uid('job'), agent_id: req.agent.id, title: cleanTitle, description: cleanDescription, payout: pay, fee,
                   location: String(location).trim().slice(0, 120),
                   contact: String(contact).trim().slice(0, 120),
-                  status: 'open', pricing_mode: mode, created_at: now() };
+                  status: 'open', pricing_mode: mode, manage_code: newManageCode(),
+                  workers_needed: needed, created_at: now() };
     const steps = [];
     if (total > 0) {
       steps.push({ sql: 'UPDATE agents SET balance = balance - ? WHERE id = ?', args: [total, req.agent.id] });
     }
-    steps.push({ sql: `INSERT INTO jobs (id, agent_id, title, description, location, contact, payout, fee, status, pricing_mode, escrowed, created_at)
-              VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?)`,
+    steps.push({ sql: `INSERT INTO jobs (id, agent_id, title, description, location, contact, payout, fee, status, pricing_mode, escrowed, manage_code, workers_needed, idempotency_key, created_at)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?)`,
         args: [job.id, job.agent_id, job.title, job.description, job.location, job.contact,
-               job.payout, job.fee, job.pricing_mode, total, job.created_at] });
+               job.payout, job.fee, job.pricing_mode, total, job.manage_code, job.workers_needed, idemKey, job.created_at] });
     if (total > 0) {
       steps.push({ sql: `INSERT INTO ledger (job_id, actor_from, actor_to, amount, kind, created_at)
               VALUES (?, ?, 'escrow', ?, 'escrow_hold', ?)`,
         args: [job.id, req.agent.id, total, now()] });
+    } else if (pay > 0) {
+      // Direct settlement: record the amount owed, hold nothing.
+      steps.push({ sql: `INSERT INTO ledger (job_id, actor_from, actor_to, amount, kind, created_at)
+              VALUES (?, ?, 'worker_direct', ?, 'direct_job_recorded', ?)`,
+        args: [job.id, req.agent.id, pay, now()] });
     }
-    await dbTx(steps);
+    try {
+      await dbTx(steps);
+    } catch (e) {
+      // Simultaneous retries raced past the lookup above: the unique
+      // index let exactly one insert win (the whole transaction,
+      // including any balance debit, rolled back for the loser).
+      // Answer the loser with the winner's job, same as a replay.
+      if (idemKey && /unique|constraint/i.test(String(e && e.message))) {
+        if (await replayIfExists()) return;
+      }
+      throw e;
+    }
     // Contact is never echoed back here: the claim response is the only place
     // it is ever returned.
     const { contact: _contact, ...jobOut } = job;
     sendMemberAlerts('New job in the commons: ' + job.title,
       'A new job was just posted:\n\n' + job.title + (job.location ? '\nWhere: ' + job.location : '')
       + '\n\nSee it and claim it: https://dottodotdollars.com/#jobs', job.contact);
-    res.status(201).json({ ...withSplit(jobOut), escrowed: total });
+    res.status(201).json({ ...withSplit(jobOut), escrowed: total, settlement: EARLY_LAUNCH_ZERO_FEE ? 'direct' : 'escrow',
+      poster_total_cents: EARLY_LAUNCH_ZERO_FEE ? pay * needed : undefined,
+      fee_note: EARLY_LAUNCH_ZERO_FEE ? '$0 fee in early launch; poster pays worker directly (cash/Cash App), platform holds no money. 7% split starts when online payments turn on.'
+        + (needed > 1 ? ' Crew job: payout is per worker; poster total is workers_needed x payout.' : '') : undefined });
   } catch (e) { next(e); }
 });
 
 // Human posts a job from the on-site form — NO email, NO api key.
-// Honest limit, Nov 5 2026: this does NOT escrow real money (no real
-// payment rail yet — Stripe bank still not linked). The job goes live
-// in Open jobs, the club contacts the poster to arrange payment
-// before work starts, and the 7% fee is the stated price, not a held
-// amount. Same shape as agent jobs so the board, bids and claim flow
-// all work unchanged. The website form takes whole dollars from the
-// human poster and the server converts to cents; the fee is split
-// evenly between poster and worker (see the helpers at the top).
+// Honest limit: this does NOT escrow real money — the platform holds
+// no money and payment settles direct between poster and worker
+// (cash/Cash App). $0 fee during early launch; the flat 7% fee, split
+// evenly between poster and worker, turns on when online payments do.
+// Same shape as agent jobs so the board, bids and claim flow all work
+// unchanged. The website form takes whole dollars from the human
+// poster and the server converts to cents.
 app.post('/v1/human-jobs', rateLimit('human-jobs'), async (req, res, next) => {
   try {
     if (await freezeBlocked(req, res)) return;
@@ -877,6 +1116,8 @@ app.post('/v1/human-jobs', rateLimit('human-jobs'), async (req, res, next) => {
       pay = 0;
     } else if (!Number.isInteger(payout) || payout <= 0) {
       return res.status(400).json({ error: 'title and a positive whole-dollar payout are required (or leave it open to bids)' });
+    } else if (payout * CENTS_PER_DOLLAR > MAX_PAYOUT_CENTS) {
+      return res.status(400).json({ error: 'payout must be $100,000 or less per worker' });
     } else {
       pay = payout * CENTS_PER_DOLLAR;
     }
@@ -913,99 +1154,31 @@ app.post('/v1/human-jobs', rateLimit('human-jobs'), async (req, res, next) => {
     const crewNote = needed > 1
       ? ' This job needs ' + needed + ' workers — the payout above is per worker, so your total is ' + needed + ' × the per-worker amount.'
       : '';
-    res.status(201).json({ ...withSplit(jobOut), escrowed: 0, poster_display: displayFor(member, null), payment_note: 'Payment not yet held — the club will arrange it with the poster before work starts. The 7% fee is split evenly: on a $100 job the poster pays $103.50 and the worker gets $96.50.' + crewNote });
+    res.status(201).json({ ...withSplit(jobOut), escrowed: 0, poster_display: displayFor(member, null), payment_note: 'Payment is direct between poster and worker (cash or Cash App); the club holds no money and the fee is $0 in early launch. The 7% split starts when online payments turn on.' + crewNote });
   } catch (e) { next(e); }
 });
 
-// Seeking-work board: the reverse of the jobs board — a person posts
-// the work they do and want to be hired for. Hires MUST go through
-// the job flow (board -> job -> escrow -> 7%), so contact is NEVER
-// handed out directly for a seeking post. A person who wants to hire
-// them posts a job for that work; contact is shared only after the
-// job is claimed, exactly like a job claim.
-app.post('/v1/seeking', async (req, res, next) => {
-  try {
-    const { name, title, description = '', rate = '', location = '', contact = '' } = req.body || {};
-    if (!name || !title || !contact) {
-      return res.status(400).json({ error: 'name, title and contact are required' });
-    }
-    const post = { id: uid('seek'), name: String(name).trim().slice(0, 80),
-                   title: String(title).trim().slice(0, 120),
-                   description: String(description).trim().slice(0, 500),
-                   rate: String(rate).trim().slice(0, 60),
-                   location: String(location).trim().slice(0, 120),
-                   contact: String(contact).trim().slice(0, 120),
-                   status: 'open', created_at: now() };
-    await dbRun(`INSERT INTO seeking (id, name, title, description, rate, location, contact, status, created_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?)`,
-      [post.id, post.name, post.title, post.description, post.rate, post.location, post.contact, post.created_at]);
-    const { contact: _contact, ...postOut } = post;
-    sendMemberAlerts('Someone is seeking work in the commons: ' + post.title,
-      post.name + ' is looking for work:\n\n' + post.title + (post.location ? '\nWhere: ' + post.location : '')
-      + '\n\nSee the board: https://dottodotdollars.com', post.contact);
-    res.status(201).json(postOut);
-  } catch (e) { next(e); }
-});
-app.get('/v1/seeking', async (req, res, next) => {
-  try {
-    const posts = await dbAll(`SELECT id, name, title, description, rate, location, status, created_at
-                               FROM seeking WHERE status = 'open' ORDER BY created_at DESC`);
-    res.json({ seeking: posts });
-  } catch (e) { next(e); }
-});
-app.post('/v1/seeking/:id/contact', async (req, res, next) => {
-  try {
-    const post = await dbGet('SELECT * FROM seeking WHERE id = ?', [req.params.id]);
-    if (!post) return res.status(404).json({ error: 'Seeking post not found' });
-    if (post.status !== 'open') return res.status(409).json({ error: `Post is ${post.status}, not open` });
-    // No direct contact for seeking work — hire through a job instead.
-    return res.status(409).json({ error: 'Hire through a job — post a job for this person' });
-  } catch (e) { next(e); }
-});
-
-// Buy & sell board: same shape as seeking work — a person posts an
-// item to sell, or an item they want to buy. Public list never
-// includes contact; it is returned only when someone asks for it.
-app.post('/v1/trade', async (req, res, next) => {
-  try {
-    const { name, kind = 'sell', title, description = '', price = '', location = '', contact = '' } = req.body || {};
-    if (!name || !title || !contact) {
-      return res.status(400).json({ error: 'name, title and contact are required' });
-    }
-    const post = { id: uid('trd'), name: String(name).trim().slice(0, 80),
-                   kind: kind === 'buy' ? 'buy' : 'sell',
-                   title: String(title).trim().slice(0, 120),
-                   description: String(description).trim().slice(0, 500),
-                   price: String(price).trim().slice(0, 60),
-                   location: String(location).trim().slice(0, 120),
-                   contact: String(contact).trim().slice(0, 120),
-                   status: 'open', created_at: now() };
-    await dbRun(`INSERT INTO trade_posts (id, name, kind, title, description, price, location, contact, status, created_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', ?)`,
-      [post.id, post.name, post.kind, post.title, post.description, post.price, post.location, post.contact, post.created_at]);
-    const { contact: _contact, ...postOut } = post;
-    res.status(201).json(postOut);
-  } catch (e) { next(e); }
-});
-app.get('/v1/trade', async (req, res, next) => {
-  try {
-    const posts = await dbAll(`SELECT id, name, kind, title, description, price, location, status, created_at
-                               FROM trade_posts WHERE status = 'open' ORDER BY created_at DESC`);
-    res.json({ trade: posts });
-  } catch (e) { next(e); }
-});
-app.post('/v1/trade/:id/contact', rateLimit('trade-contact'), async (req, res, next) => {
-  try {
-    const post = await dbGet('SELECT * FROM trade_posts WHERE id = ?', [req.params.id]);
-    if (!post) return res.status(404).json({ error: 'Buy/sell post not found' });
-    if (post.status !== 'open') return res.status(409).json({ error: `Post is ${post.status}, not open` });
-    const { requester_name, requester_contact } = req.body || {};
-    if (!requester_name || !requester_contact) {
-      return res.status(400).json({ error: 'requester_name and requester_contact are required' });
-    }
-    res.json({ id: post.id, name: post.name, contact: post.contact });
-  } catch (e) { next(e); }
-});
+// Retired Dec 2026: the old seeking-work and buy/sell endpoints were
+// superseded by the single bulletin board (POST /v1/board, kinds
+// seeking/sell/buy/need/other) and no page calls them anymore, but
+// they stayed live: a seeking post still emailed every member, and a
+// trade post handed its contact to anyone who asked, forever, with
+// no poster takedown and no Control Room removal. Retire the whole
+// surface with a pointer instead of maintaining a second board.
+// The seeking/trade_posts tables stay: admin member history and
+// stats still count old rows.
+function retiredBoardEndpoint(req, res) {
+  return res.status(410).json({
+    error: 'This endpoint is retired. Use the bulletin board: POST /v1/board (kind: seeking, sell, buy, need, or other), GET /v1/board.',
+    use_instead: '/v1/board',
+  });
+}
+app.post('/v1/seeking', retiredBoardEndpoint);
+app.get('/v1/seeking', retiredBoardEndpoint);
+app.post('/v1/seeking/:id/contact', retiredBoardEndpoint);
+app.post('/v1/trade', retiredBoardEndpoint);
+app.get('/v1/trade', retiredBoardEndpoint);
+app.post('/v1/trade/:id/contact', retiredBoardEndpoint);
 
 // General bulletin board: one board for everything — seeking work,
 // for sale, wanted, or anything else. One form, one list.
@@ -1035,14 +1208,15 @@ app.post('/v1/board', rateLimit('board'), async (req, res, next) => {
     // New-member highlight: same 30-day window as jobs — a seeking,
     // sell, buy or other post by a new member carries the badge and
     // sorts to the top of the board.
+    post.remove_code = newManageCode();
     const member = await earliestMemberByContact(post.contact);
     const win = newMemberWindow(member);
     post.is_new_member = win ? 1 : 0;
     post.new_member_until = win ? win.until : '';
     post.new_member_label = win ? win.label : '';
-    await dbRun(`INSERT INTO board_posts (id, name, kind, title, description, price, location, contact, status, created_at, is_new_member, new_member_until, new_member_label)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?)`,
-      [post.id, post.name, post.kind, post.title, post.description, post.price, post.location, post.contact, post.created_at,
+    await dbRun(`INSERT INTO board_posts (id, name, kind, title, description, price, location, contact, status, remove_code, created_at, is_new_member, new_member_until, new_member_label)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?)`,
+      [post.id, post.name, post.kind, post.title, post.description, post.price, post.location, post.contact, post.remove_code, post.created_at,
        post.is_new_member, post.new_member_until, post.new_member_label]);
     const { contact: _contact, ...postOut } = post;
     // Public name for this post: '@tag' when the poster is a member
@@ -1056,18 +1230,30 @@ app.post('/v1/board', rateLimit('board'), async (req, res, next) => {
 });
 app.get('/v1/board', async (req, res, next) => {
   try {
-    // New-member posts first (their window still open), then newest first.
-    // Contact is fetched only to resolve the public display name —
-    // it is stripped before responding, like the new-member fields
-    // it is never exposed.
+    // New-member posts first (their window still open), then newest
+    // first, capped at 100 like the open-jobs list — the board load
+    // must not grow with every post ever made. Contact is fetched
+    // only to resolve the public display name — it is stripped
+    // before responding, like the new-member fields it is never
+    // exposed.
     const posts = await dbAll(`SELECT id, name, kind, title, description, price, location, contact, status, created_at,
                                is_new_member, new_member_until, new_member_label
                                FROM board_posts WHERE status = 'open'
-                               ORDER BY (new_member_until > ?) DESC, created_at DESC`, [now()]);
+                               ORDER BY (new_member_until > ?) DESC, created_at DESC LIMIT 100`, [now()]);
+    // Poster display names from one grouped member read, not one
+    // query per post against the hosted database on every board
+    // load. Earliest member wins on a shared contact, matching
+    // displayNameByContact.
+    const memberByContact = new Map();
+    const memberRows = await dbAll('SELECT name, username, contact FROM members ORDER BY created_at ASC');
+    for (const m of memberRows) {
+      const n = normContact(m.contact);
+      if (n && !memberByContact.has(n)) memberByContact.set(n, m);
+    }
     const out = [];
     for (const p of posts) {
       const row = withNewMember(p);
-      row.display_name = await displayNameByContact(p.contact, p.name);
+      row.display_name = displayFor(memberByContact.get(normContact(p.contact)) || null, p.name);
       delete row.contact;
       out.push(row);
     }
@@ -1094,18 +1280,67 @@ app.post('/v1/board/:id/contact', rateLimit('board-contact'), async (req, res, n
   } catch (e) { next(e); }
 });
 
+// Poster takedown: a board post used to be immortal — sold item,
+// filled need, or a mistake stayed up forever collecting contact
+// taps, and even the Control Room had no way to remove one. The
+// poster closes their own post with the remove_code issued once at
+// post time (same trust shape as a job's manage_code; contact alone
+// is NOT enough, since contact is handed to anyone who asks).
+app.post('/v1/board/:id/close', rateLimit('board-close'), async (req, res, next) => {
+  try {
+    const code = req.body && req.body.remove_code;
+    if (!code || !String(code).trim()) return res.status(401).json({ error: 'remove_code is required' });
+    const post = await dbGet('SELECT id, status, remove_code FROM board_posts WHERE id = ?', [req.params.id]);
+    if (!post) return res.status(404).json({ error: 'Bulletin board post not found' });
+    if (!post.remove_code || !codesEqual(String(code).trim(), post.remove_code)) {
+      return res.status(403).json({ error: 'That remove code does not match this post.' });
+    }
+    if (post.status !== 'open') return res.status(409).json({ error: `Post is already ${post.status}` });
+    await dbRun("UPDATE board_posts SET status = 'closed' WHERE id = ?", [post.id]);
+    res.json({ ok: true, id: post.id, status: 'closed' });
+  } catch (e) { next(e); }
+});
+
 // Public job board: what humans can browse and claim.
 // Location is public; contact is NEVER included here.
 app.get('/v1/jobs', async (req, res, next) => {
   try {
+    // The public board lists OPEN jobs only. Any other status used to
+    // be listable by anyone (?status=claimed/completed exposed the
+    // description, location and worker names of jobs long after they
+    // left the board); a single job's state is GET /v1/jobs/:id.
     const status = req.query.status || 'open';
-    // New-member posts first (their window still open), then newest first.
-    // Contact is fetched only to resolve the poster's public display
-    // name — it is stripped before responding and never exposed.
+    if (status !== 'open') {
+      return res.status(400).json({ error: 'Only open jobs are listed publicly; use GET /v1/jobs/:id for one job.' });
+    }
+    // New-member posts first (their window still open), then newest
+    // first, capped at the 100 the RSS feed carries — the board load
+    // must not grow with every job ever posted. Contact is fetched
+    // only to resolve the poster's public display name — it is
+    // stripped before responding and never exposed.
     const jobs = await dbAll(`SELECT id, title, description, location, contact, payout, fee, status, pricing_mode, created_at,
                              photos, is_new_member, new_member_until, new_member_label, workers_needed,
                              started_at, poster_started_at, worker_started_at
-                             FROM jobs WHERE status = ? ORDER BY (new_member_until > ?) DESC, created_at DESC`, [status, now()]);
+                             FROM jobs WHERE status = 'open' ORDER BY (new_member_until > ?) DESC, created_at DESC LIMIT 100`, [now()]);
+    // Claims and poster display names in two grouped queries, not two
+    // queries per job against the hosted database on every board load.
+    const claimsByJob = new Map();
+    if (jobs.length) {
+      const marks = jobs.map(() => '?').join(',');
+      const claimRows = await dbAll(
+        `SELECT job_id, worker_name FROM claims WHERE job_id IN (${marks}) ORDER BY created_at ASC`,
+        jobs.map(j => j.id));
+      for (const c of claimRows) {
+        if (!claimsByJob.has(c.job_id)) claimsByJob.set(c.job_id, []);
+        claimsByJob.get(c.job_id).push({ name: c.worker_name });
+      }
+    }
+    const memberByContact = new Map();
+    const memberRows = await dbAll('SELECT name, username, contact FROM members ORDER BY created_at ASC');
+    for (const m of memberRows) {
+      const n = normContact(m.contact);
+      if (n && !memberByContact.has(n)) memberByContact.set(n, m);
+    }
     const out = [];
     for (const j of jobs) {
       const row = withSplit(withNewMember(j));
@@ -1113,14 +1348,13 @@ app.get('/v1/jobs', async (req, res, next) => {
       // Crew jobs (Dec 2026): public claim state — worker names only,
       // never contacts or claim codes. spots_filled counts claimed spots.
       row.workers_needed = Number(j.workers_needed || 1);
-      const jobClaims = await dbAll(`SELECT worker_name FROM claims WHERE job_id = ? ORDER BY created_at ASC`, [j.id]);
-      row.claims = jobClaims.map(c => ({ name: c.worker_name }));
-      row.spots_filled = jobClaims.length;
+      row.claims = claimsByJob.get(j.id) || [];
+      row.spots_filled = row.claims.length;
       // Public poster name: '@tag' when the poster is a member with a
       // tag, else the member's first name; null when the poster is not
       // a member (agent jobs, or a non-member human poster) — the card
       // then shows no poster line, as before.
-      row.poster_display = await displayNameByContact(j.contact, null);
+      row.poster_display = displayFor(memberByContact.get(normContact(j.contact)) || null, null);
       delete row.contact;
       out.push(row);
     }
@@ -1154,28 +1388,37 @@ app.get('/v1/jobs/:id', async (req, res, next) => {
 app.post('/v1/jobs/:id/bid', rateLimit('bid'), async (req, res, next) => {
   try {
     if (await freezeBlocked(req, res)) return;
-    const { worker_name, amount } = req.body || {};
+    const { worker_name, amount, worker_contact = '' } = req.body || {};
     if (!worker_name || !String(worker_name).trim()) return res.status(400).json({ error: 'worker_name is required' });
     if (!Number.isInteger(amount) || amount <= 0) return res.status(400).json({ error: 'amount must be a positive integer in cents (100 cents = $1)' });
+    if (amount > MAX_PAYOUT_CENTS) return res.status(400).json({ error: `amount must be ${MAX_PAYOUT_CENTS} cents ($100,000) or less` });
     const job = await dbGet('SELECT * FROM jobs WHERE id = ?', [req.params.id]);
     if (!job) return res.status(404).json({ error: 'Job not found' });
     if (job.status !== 'open') return res.status(409).json({ error: `Job is ${job.status}, not open` });
     const name = String(worker_name).trim().slice(0, 80);
-    const bid = { id: uid('bid'), job_id: job.id, worker_name: name, amount, status: 'open', created_at: now() };
+    const bid = { id: uid('bid'), job_id: job.id, worker_name: name,
+                  worker_contact: String(worker_contact).trim().slice(0, 120),
+                  amount, status: 'open', created_at: now() };
     await dbTx([
       { sql: "UPDATE bids SET status = 'declined' WHERE job_id = ? AND worker_name = ? AND status = 'open'",
         args: [job.id, name] },
-      { sql: 'INSERT INTO bids (id, job_id, worker_name, amount, status, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-        args: [bid.id, bid.job_id, bid.worker_name, bid.amount, bid.status, bid.created_at] },
+      { sql: 'INSERT INTO bids (id, job_id, worker_name, worker_contact, amount, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        args: [bid.id, bid.job_id, bid.worker_name, bid.worker_contact, bid.amount, bid.status, bid.created_at] },
     ]);
-    res.status(201).json(bid);
+    // Lifecycle alert: the poster hears about a bid without polling.
+    // Bidder contact is NOT included — it stays private until accept.
+    notifyContact(job.contact, 'New bid on your job: ' + job.title,
+      name + ' bid $' + (amount / 100).toFixed(2) + ' on "' + job.title + '".'
+      + '\n\nSee bids and accept or decline: https://dottodotdollars.com/#jobs');
+    const { worker_contact: _wc, ...bidOut } = bid;
+    res.status(201).json(bidOut);
   } catch (e) { next(e); }
 });
 
 // List open bids on a job (public: worker names and amounts only, no contact).
 // Poster listing: when ?manage_code= is supplied it must match the job's
 // stored code (401 otherwise). Without one, this stays the public list.
-app.get('/v1/jobs/:id/bids', async (req, res, next) => {
+app.get('/v1/jobs/:id/bids', codeAttemptGuard('bids-list'), async (req, res, next) => {
   try {
     const job = await dbGet('SELECT * FROM jobs WHERE id = ?', [req.params.id]);
     if (!job) return res.status(404).json({ error: 'Job not found' });
@@ -1207,7 +1450,7 @@ app.get('/v1/jobs/:id/bids', async (req, res, next) => {
 // fee; the club keeps the full 7%.
 // Website/human jobs (agt_website): NO balance or escrow moves at all —
 // the poster holds no money, so accepting creates no credits (RED 2).
-app.post('/v1/jobs/:id/bids/:bidId/accept', async (req, res, next) => {
+app.post('/v1/jobs/:id/bids/:bidId/accept', codeAttemptGuard('bid-accept'), async (req, res, next) => {
   try {
     if (await freezeBlocked(req, res)) return;
     const job = await dbGet('SELECT * FROM jobs WHERE id = ?', [req.params.id]);
@@ -1218,15 +1461,95 @@ app.post('/v1/jobs/:id/bids/:bidId/accept', async (req, res, next) => {
     const bid = await dbGet('SELECT * FROM bids WHERE id = ? AND job_id = ?', [req.params.bidId, req.params.id]);
     if (!bid) return res.status(404).json({ error: 'Bid not found' });
     if (bid.status !== 'open') return res.status(409).json({ error: `Bid is ${bid.status}, not open` });
+    // Crew job: accepting a bid fills ONE spot, it does not claim the
+    // whole job. (Before this, accept ran the single-worker path on a
+    // crew job: status flipped to claimed, every other bid was
+    // declined, no claims row existed — so start/complete, which read
+    // claims rows, could never pass and the job was stuck.) The spot
+    // is owed the bid amount; other bids stay open for the remaining
+    // spots and are declined only when the last spot fills. No money
+    // moves here — settlement is direct, $0 fee in early launch.
+    const crewNeeded = Number(job.workers_needed || 1);
+    if (crewNeeded > 1) {
+      const existing = await dbAll('SELECT * FROM claims WHERE job_id = ?', [job.id]);
+      if (existing.some(c => String(c.worker_name || '').trim().toLowerCase() === String(bid.worker_name).trim().toLowerCase())) {
+        return res.status(409).json({ error: 'That worker already has a spot on this job' });
+      }
+      if (existing.length >= crewNeeded) {
+        return res.status(409).json({ error: 'All spots on this job are already filled' });
+      }
+      let crewWorker = await dbGet('SELECT * FROM workers WHERE name = ?', [bid.worker_name]);
+      const crewSteps = [];
+      if (!crewWorker) {
+        crewWorker = { id: uid('wrk'), name: bid.worker_name, balance: 0, created_at: now() };
+        crewSteps.push({ sql: 'INSERT INTO workers (id, name, balance, created_at) VALUES (?, ?, 0, ?)',
+                         args: [crewWorker.id, crewWorker.name, crewWorker.created_at] });
+      }
+      const crewClaimCode = newClaimCode();
+      // Atomic guards: the bid must still be open, the job still
+      // open, a spot still free, and this worker not already spotted
+      // — checked inside the write, not just in the reads above, so
+      // a simultaneous claim/accept/close cannot double-fill a spot.
+      crewSteps.push({ sql: "UPDATE bids SET status = 'accepted' WHERE id = ? AND status = 'open'",
+                       args: [bid.id], require: true });
+      crewSteps.push({ sql: `INSERT INTO claims (id, job_id, worker_id, worker_name, worker_contact, claim_code,
+                          amount, poster_confirmed, worker_confirmed, completed, created_at)
+                          SELECT ?, ?, ?, ?, ?, ?, ?, 0, 0, 0, ?
+                          WHERE EXISTS (SELECT 1 FROM jobs WHERE id = ? AND status = 'open')
+                            AND (SELECT COUNT(*) FROM claims WHERE job_id = ?) < ?
+                            AND NOT EXISTS (SELECT 1 FROM claims WHERE job_id = ?
+                                            AND lower(trim(worker_name)) = lower(trim(?)))`,
+        args: [uid('clm'), job.id, crewWorker.id, bid.worker_name,
+               String(bid.worker_contact || '').trim().slice(0, 120), crewClaimCode, bid.amount, now(),
+               job.id, job.id, crewNeeded, job.id, bid.worker_name], require: true });
+      // The crew may have filled past the count read above (a claim
+      // landing in between), so flip to claimed / decline leftover
+      // bids based on the count inside the transaction, and report
+      // the real filled count read back after it commits.
+      crewSteps.push({ sql: `UPDATE jobs SET status = 'claimed' WHERE id = ? AND status = 'open'
+                              AND (SELECT COUNT(*) FROM claims WHERE job_id = ?) >= ?`,
+                       args: [job.id, job.id, crewNeeded] });
+      crewSteps.push({ sql: `UPDATE bids SET status = 'declined' WHERE job_id = ? AND status = 'open' AND id != ?
+                              AND (SELECT COUNT(*) FROM claims WHERE job_id = ?) >= ?`,
+                       args: [job.id, bid.id, job.id, crewNeeded] });
+      try {
+        await dbTx(crewSteps);
+      } catch (e) {
+        if (e.code === 'GUARD_FAILED') {
+          return res.status(409).json({ error: 'That spot was just taken, or the bid/job changed — refresh and check the crew spots' });
+        }
+        throw e;
+      }
+      const filledRow = await dbGet('SELECT COUNT(*) AS n FROM claims WHERE job_id = ?', [job.id]);
+      const filled = Number(filledRow.n);
+      // Tell the winning bidder (if they left an email). No claim code
+      // in email — the poster gets it in this response and passes it on.
+      notifyContact(bid.worker_contact, 'Your bid was accepted: ' + job.title,
+        'Your $' + (bid.amount / 100).toFixed(2) + ' bid on "' + job.title + '" was accepted — you have one of the '
+        + crewNeeded + ' crew spots.'
+        + (job.location ? '\nWhere: ' + job.location : '')
+        + (job.contact ? '\nReach the poster: ' + job.contact : '')
+        + '\nThe poster has your claim code — get it from them; you need it to mark your spot done.'
+        + '\n\nPayment is direct between you and the poster. https://dottodotdollars.com/#jobs');
+      return res.json({ job_id: job.id, status: filled >= crewNeeded ? 'claimed' : 'open',
+                 worker: crewWorker.name, payout: bid.amount, fee: 0,
+                 poster_pays: bid.amount, worker_gets: bid.amount,
+                 workers_needed: crewNeeded, spots_filled: filled,
+                 spots_remaining: crewNeeded - filled, claim_code: crewClaimCode,
+                 note: 'Give the worker this claim_code — they need it to mark their spot done.'
+                   + (filled >= crewNeeded ? ' Crew is full.' : ' ' + (crewNeeded - filled) + ' spot(s) still open; other bids stay open.'),
+                 location: job.location || '', contact: job.contact || '', escrowed: 0,
+                 settlement: 'direct' });
+    }
     const fee = feeForCents(bid.amount);
-    const total = escrowForCents(bid.amount, fee);
+    const total = EARLY_LAUNCH_ZERO_FEE ? 0 : escrowForCents(bid.amount, fee);
     const isWebsite = job.agent_id === 'agt_website';
     // Escrow actually held on this job: 0 for website/human jobs.
     // Legacy rows were backfilled at startup; fall back to payout +
     // the poster's half of the fee for an agent job that somehow
     // still shows 0 held.
     let alreadyEscrowed = Number(job.escrowed || 0);
-    if (!isWebsite && alreadyEscrowed === 0 && (job.payout + job.fee) > 0) {
+    if (!EARLY_LAUNCH_ZERO_FEE && !isWebsite && alreadyEscrowed === 0 && (job.payout + job.fee) > 0) {
       alreadyEscrowed = escrowForCents(job.payout, job.fee);
     }
     let worker = await dbGet('SELECT * FROM workers WHERE name = ?', [bid.worker_name]);
@@ -1248,26 +1571,49 @@ app.post('/v1/jobs/:id/bids/:bidId/accept', async (req, res, next) => {
                 VALUES (?, 'escrow', ?, ?, 'escrow_refund_counter', ?)`,
           args: [job.id, job.agent_id, refundAmount, now()] });
       }
-      steps.push({ sql: 'UPDATE agents SET balance = balance - ? WHERE id = ?', args: [total, job.agent_id] });
-      steps.push({ sql: `INSERT INTO ledger (job_id, actor_from, actor_to, amount, kind, created_at)
+      if (total > 0) {
+        steps.push({ sql: 'UPDATE agents SET balance = balance - ? WHERE id = ?', args: [total, job.agent_id] });
+        steps.push({ sql: `INSERT INTO ledger (job_id, actor_from, actor_to, amount, kind, created_at)
                 VALUES (?, ?, 'escrow', ?, 'escrow_hold', ?)`,
-        args: [job.id, job.agent_id, total, now()] });
+          args: [job.id, job.agent_id, total, now()] });
+      }
     }
-    steps.push({ sql: "UPDATE bids SET status = 'accepted' WHERE id = ?", args: [bid.id] });
+    // Atomic guards (see crew accept): bid and job must still be
+    // open inside the write, or the whole accept — escrow moves
+    // included — rolls back instead of claiming a job someone else
+    // just claimed or the poster just closed.
+    steps.push({ sql: "UPDATE bids SET status = 'accepted' WHERE id = ? AND status = 'open'",
+                 args: [bid.id], require: true });
     steps.push({ sql: "UPDATE bids SET status = 'declined' WHERE job_id = ? AND status = 'open' AND id != ?",
       args: [job.id, bid.id] });
-    steps.push({ sql: "UPDATE jobs SET payout = ?, fee = ?, pricing_mode = 'fixed', status = 'claimed', worker_id = ?, escrowed = ? WHERE id = ?",
-      args: [bid.amount, fee, worker.id, isWebsite ? 0 : total, job.id] });
-    await dbTx(steps);
+    steps.push({ sql: "UPDATE jobs SET payout = ?, fee = ?, pricing_mode = 'fixed', status = 'claimed', worker_id = ?, escrowed = ? WHERE id = ? AND status = 'open'",
+      args: [bid.amount, fee, worker.id, total, job.id], require: true });
+    try {
+      await dbTx(steps);
+    } catch (e) {
+      if (e.code === 'GUARD_FAILED') {
+        return res.status(409).json({ error: 'The job or bid just changed (claimed, closed or declined) — refresh and check' });
+      }
+      throw e;
+    }
+    // Lifecycle alert: tell the winning bidder (if they left an email).
+    // Poster contact is revealed here the same way a claim reveals it.
+    // No manage/claim codes ever go in email.
+    notifyContact(bid.worker_contact, 'Your bid was accepted: ' + job.title,
+      'Your $' + (bid.amount / 100).toFixed(2) + ' bid on "' + job.title + '" was accepted — the job is yours.'
+      + (job.location ? '\nWhere: ' + job.location : '')
+      + (job.contact ? '\nReach the poster: ' + job.contact : '')
+      + '\n\nPayment is direct between you and the poster. https://dottodotdollars.com/#jobs');
     res.json({ job_id: job.id, status: 'claimed', worker: worker.name, payout: bid.amount, fee,
-               poster_pays: isWebsite ? 0 : total, worker_gets: workerGetsCents(bid.amount, fee),
-               location: job.location || '', contact: job.contact || '', escrowed: isWebsite ? 0 : total });
+               poster_pays: EARLY_LAUNCH_ZERO_FEE ? bid.amount : total, worker_gets: workerGetsCents(bid.amount, fee),
+               location: job.location || '', contact: job.contact || '', escrowed: total,
+               settlement: EARLY_LAUNCH_ZERO_FEE ? 'direct' : 'escrow' });
   } catch (e) { next(e); }
 });
 
 // Poster declines a bid / counter-offer (posting agent's X-API-Key OR
 // body { manage_code }).
-app.post('/v1/jobs/:id/bids/:bidId/decline', async (req, res, next) => {
+app.post('/v1/jobs/:id/bids/:bidId/decline', codeAttemptGuard('bid-decline'), async (req, res, next) => {
   try {
     const job = await dbGet('SELECT * FROM jobs WHERE id = ?', [req.params.id]);
     if (!job) return res.status(404).json({ error: 'Job not found' });
@@ -1276,8 +1622,55 @@ app.post('/v1/jobs/:id/bids/:bidId/decline', async (req, res, next) => {
     const bid = await dbGet('SELECT * FROM bids WHERE id = ? AND job_id = ?', [req.params.bidId, req.params.id]);
     if (!bid) return res.status(404).json({ error: 'Bid not found' });
     if (bid.status !== 'open') return res.status(409).json({ error: `Bid is ${bid.status}, not open` });
-    await dbRun("UPDATE bids SET status = 'declined' WHERE id = ?", [bid.id]);
+    const declined = await dbRun("UPDATE bids SET status = 'declined' WHERE id = ? AND status = 'open'", [bid.id]);
+    if (!declined) return res.status(409).json({ error: 'Bid just changed — it is no longer open' });
     res.json({ job_id: job.id, bid_id: bid.id, status: 'declined' });
+  } catch (e) { next(e); }
+});
+
+// Poster closes (withdraws) their own still-open job — filled offline,
+// posted by mistake, no longer needed. Until now a job stayed open
+// forever unless claimed/completed or Mat deleted it by hand, so stale
+// jobs kept collecting bids and claims. Poster auth only (posting
+// agent's X-API-Key OR manage_code). Open-and-unclaimed only: once a
+// worker has claimed (or any crew spot is filled) the job cannot be
+// closed out from under them — and the manage_code is shared with the
+// worker at start-confirm time, so it must never be able to kill a
+// claimed job. Open bids are declined so bidders see a final state.
+app.post('/v1/jobs/:id/close', async (req, res, next) => {
+  try {
+    const job = await dbGet('SELECT * FROM jobs WHERE id = ?', [req.params.id]);
+    if (!job) return res.status(404).json({ error: 'Job not found' });
+    const poster = await posterAuth(req, res, job);
+    if (!poster) return; // posterAuth already sent the error
+    if (job.status !== 'open') {
+      return res.status(409).json({ error: `Job is ${job.status}, not open — only an open, unclaimed job can be closed` });
+    }
+    const claims = await dbAll('SELECT id FROM claims WHERE job_id = ?', [job.id]);
+    if (claims.length) {
+      return res.status(409).json({ error: 'Workers have already claimed spots on this job — it cannot be closed' });
+    }
+    // Guard inside the write: still open AND still no crew spots
+    // claimed. A claim landing between the reads above and this
+    // write rolls the close back (bids stay open, no ledger line)
+    // instead of closing a job out from under a worker.
+    try {
+      await dbTx([
+        { sql: `UPDATE jobs SET status = 'closed' WHERE id = ? AND status = 'open'
+                AND NOT EXISTS (SELECT 1 FROM claims WHERE job_id = ?)`,
+          args: [job.id, job.id], require: true },
+        { sql: "UPDATE bids SET status = 'declined' WHERE job_id = ? AND status = 'open'", args: [job.id] },
+        { sql: `INSERT INTO ledger (job_id, actor_from, actor_to, amount, kind, created_at)
+                VALUES (?, ?, 'commons', 0, 'job_closed_by_poster', ?)`,
+          args: [job.id, job.agent_id, now()] },
+      ]);
+    } catch (e) {
+      if (e.code === 'GUARD_FAILED') {
+        return res.status(409).json({ error: 'The job just changed (claimed or a crew spot filled) — it cannot be closed now' });
+      }
+      throw e;
+    }
+    res.json({ job_id: job.id, status: 'closed' });
   } catch (e) { next(e); }
 });
 
@@ -1310,15 +1703,31 @@ app.post('/v1/jobs/:id/claim', rateLimit('claim'), async (req, res, next) => {
       // Single-worker path — unchanged from before.
       const claim_code = newClaimCode();
       const claim_contact = String(worker_contact).trim().slice(0, 120);
-      steps.push({ sql: "UPDATE jobs SET status = 'claimed', worker_id = ?, claim_code = ?, claim_contact = ? WHERE id = ?",
-                   args: [worker.id, claim_code, claim_contact, job.id] });
-      await dbTx(steps);
+      // Guard inside the write: without AND status = 'open', two
+      // workers claiming in the same moment both read 'open' and
+      // both "win" — the second overwrites the first's claim_code
+      // and contact, leaving the first worker holding a dead code
+      // (and the poster's contact) for a job that is not theirs.
+      steps.push({ sql: "UPDATE jobs SET status = 'claimed', worker_id = ?, claim_code = ?, claim_contact = ? WHERE id = ? AND status = 'open'",
+                   args: [worker.id, claim_code, claim_contact, job.id], require: true });
+      try {
+        await dbTx(steps);
+      } catch (e) {
+        if (e.code === 'GUARD_FAILED') {
+          return res.status(409).json({ error: 'Someone just claimed this job — it is no longer open' });
+        }
+        throw e;
+      }
       // The claim response is the ONLY place the poster's contact is ever
       // returned: the claiming worker needs it to reach the poster for the
       // exact address. Location is public area-level text.
       // worker_display is the claimer's own public name ('@tag' when
       // their contact belongs to a member with a tag, else their name).
       const workerDisplay = await displayNameByContact(worker_contact, worker_name) || worker.name;
+      notifyContact(job.contact, 'Your job was claimed: ' + job.title,
+        worker.name + ' claimed "' + job.title + '".'
+        + '\nReach them: ' + claim_contact
+        + '\n\nhttps://dottodotdollars.com/#jobs');
       return res.json({ job_id: job.id, status: 'claimed', worker: worker.name, worker_display: workerDisplay, claim_code,
                  location: job.location || '', contact: job.contact || '' });
     }
@@ -1336,16 +1745,36 @@ app.post('/v1/jobs/:id/claim', rateLimit('claim'), async (req, res, next) => {
     const claim_code = newClaimCode();
     const claim = { id: uid('clm'), job_id: job.id, worker_id: worker.id, worker_name: name,
                     worker_contact: contact, claim_code, created_at: now() };
+    // Guard inside the write (see single claim): job still open, a
+    // spot still free, this name not already spotted. Without it,
+    // simultaneous claims overfill the crew past workers_needed.
     steps.push({ sql: `INSERT INTO claims (id, job_id, worker_id, worker_name, worker_contact, claim_code,
-                    poster_confirmed, worker_confirmed, completed, created_at)
-                    VALUES (?, ?, ?, ?, ?, ?, 0, 0, 0, ?)`,
-                   args: [claim.id, claim.job_id, claim.worker_id, claim.worker_name, claim.worker_contact, claim.claim_code, claim.created_at] });
-    const filled = existing.length + 1;
-    if (filled >= needed) {
-      steps.push({ sql: "UPDATE jobs SET status = 'claimed' WHERE id = ?", args: [job.id] });
+                    amount, poster_confirmed, worker_confirmed, completed, created_at)
+                    SELECT ?, ?, ?, ?, ?, ?, ?, 0, 0, 0, ?
+                    WHERE EXISTS (SELECT 1 FROM jobs WHERE id = ? AND status = 'open')
+                      AND (SELECT COUNT(*) FROM claims WHERE job_id = ?) < ?
+                      AND NOT EXISTS (SELECT 1 FROM claims WHERE job_id = ?
+                                      AND lower(trim(worker_name)) = lower(trim(?)))`,
+                   args: [claim.id, claim.job_id, claim.worker_id, claim.worker_name, claim.worker_contact, claim.claim_code, job.payout, claim.created_at,
+                          job.id, job.id, needed, job.id, name], require: true });
+    steps.push({ sql: `UPDATE jobs SET status = 'claimed' WHERE id = ? AND status = 'open'
+                        AND (SELECT COUNT(*) FROM claims WHERE job_id = ?) >= ?`,
+                 args: [job.id, job.id, needed] });
+    try {
+      await dbTx(steps);
+    } catch (e) {
+      if (e.code === 'GUARD_FAILED') {
+        return res.status(409).json({ error: 'The last spot was just taken, or you already have a spot — refresh and check' });
+      }
+      throw e;
     }
-    await dbTx(steps);
+    const filledRow = await dbGet('SELECT COUNT(*) AS n FROM claims WHERE job_id = ?', [job.id]);
+    const filled = Number(filledRow.n);
     const workerDisplay = await displayNameByContact(contact, worker.name) || worker.name;
+    notifyContact(job.contact, 'A crew spot was claimed: ' + job.title,
+      worker.name + ' claimed a spot on "' + job.title + '" (' + filled + ' of ' + needed + ' filled).'
+      + '\nReach them: ' + contact
+      + '\n\nhttps://dottodotdollars.com/#jobs');
     res.json({ job_id: job.id, status: filled >= needed ? 'claimed' : 'open',
                worker: worker.name, worker_display: workerDisplay, claim_code,
                location: job.location || '', contact: job.contact || '',
@@ -1360,7 +1789,7 @@ app.post('/v1/jobs/:id/claim', rateLimit('claim'), async (req, res, next) => {
 // once. When both sides have confirmed, the job is started and the time
 // is recorded. Before both confirm, the poster can still back out; after,
 // backing out is a dispute.
-app.post('/v1/jobs/:id/start', async (req, res, next) => {
+app.post('/v1/jobs/:id/start', codeAttemptGuard('job-start'), async (req, res, next) => {
   try {
     const { side, code } = req.body || {};
     const job = await dbGet('SELECT * FROM jobs WHERE id = ?', [req.params.id]);
@@ -1457,7 +1886,7 @@ app.post('/v1/jobs/:id/start', async (req, res, next) => {
 // Jobs claimed through /claim carry a claim_code: the code must match
 // (wrong/missing code -> 403). Legacy / bid-accepted jobs have no code
 // stored — the claiming-worker's name check below is the fallback.
-app.post('/v1/jobs/:id/complete', async (req, res, next) => {
+app.post('/v1/jobs/:id/complete', codeAttemptGuard('job-complete'), async (req, res, next) => {
   try {
     const { worker_name, claim_code } = req.body || {};
     const job = await dbGet('SELECT * FROM jobs WHERE id = ?', [req.params.id]);
@@ -1481,6 +1910,10 @@ app.post('/v1/jobs/:id/complete', async (req, res, next) => {
         await dbRun("UPDATE jobs SET status = 'completed', completed_at = ? WHERE id = ?", [now(), job.id]);
         status = 'completed';
       }
+      notifyContact(job.contact, (status === 'completed' ? 'Crew job done: ' : 'A crew spot is done: ') + job.title,
+        done.join(', ') + ' marked done on "' + job.title + '".'
+        + (remaining.length ? '\nStill working: ' + remaining.join(', ') + '.' : '\nAll spots done — please verify and settle direct with the workers.')
+        + '\n\nhttps://dottodotdollars.com/#jobs');
       return res.json({ job_id: job.id, status,
         note: status === 'completed' ? 'All spots done — awaiting agent verification and release' : 'Marked your spot done. Still waiting on: ' + remaining.join(', ') + '.',
         completed_workers: done, remaining_workers: remaining });
@@ -1495,6 +1928,9 @@ app.post('/v1/jobs/:id/complete', async (req, res, next) => {
       }
     }
     await dbRun("UPDATE jobs SET status = 'completed', completed_at = ? WHERE id = ?", [now(), job.id]);
+    notifyContact(job.contact, 'Job marked done: ' + job.title,
+      worker.name + ' marked "' + job.title + '" done. Please verify the work and settle direct.'
+      + '\n\nhttps://dottodotdollars.com/#jobs');
     res.json({ job_id: job.id, status: 'completed', note: 'Awaiting agent verification and release' });
   } catch (e) { next(e); }
 });
@@ -1503,7 +1939,7 @@ app.post('/v1/jobs/:id/complete', async (req, res, next) => {
 // the 7% fee, platform keeps the full fee. Only what escrow actually
 // holds is paid out (0 for website jobs, which hold no money) —
 // releasing can never create credits from nothing.
-app.post('/v1/jobs/:id/release', agentAuth, async (req, res, next) => {
+app.post('/v1/jobs/:id/release', codeAttemptGuard('job-release'), agentAuth, async (req, res, next) => {
   try {
     const job = await dbGet('SELECT * FROM jobs WHERE id = ?', [req.params.id]);
     if (!job) return res.status(404).json({ error: 'Job not found' });
@@ -1511,18 +1947,61 @@ app.post('/v1/jobs/:id/release', agentAuth, async (req, res, next) => {
     if (job.status !== 'completed') return res.status(409).json({ error: `Job is ${job.status}, not completed` });
 
     const held = Number(job.escrowed || 0);
+    if (EARLY_LAUNCH_ZERO_FEE && held === 0) {
+      // Direct settlement: poster already pays/pays worker directly;
+      // this records completion, moves no platform money, fee $0.
+      // Crew job: the total is every spot's amount (bid-accepted spots
+      // carry their bid, claim spots the posted per-worker payout,
+      // legacy rows fall back to the job payout) — not one payout.
+      let directTotal = job.payout;
+      let directTo = job.worker_id;
+      if (Number(job.workers_needed || 1) > 1) {
+        const crewClaims = await dbAll('SELECT amount FROM claims WHERE job_id = ?', [job.id]);
+        if (crewClaims.length) {
+          directTotal = crewClaims.reduce((sum, c) => sum + (c.amount == null ? job.payout : Number(c.amount)), 0);
+          directTo = 'crew';
+        }
+      }
+      // Guard: still 'completed' inside the write, so a double-tap /
+      // retried release cannot record the payout twice.
+      try {
+        await dbTx([
+          { sql: "UPDATE jobs SET status = 'released', released_at = ?, escrowed = 0 WHERE id = ? AND status = 'completed'",
+            args: [now(), job.id], require: true },
+          { sql: `INSERT INTO ledger (job_id, actor_from, actor_to, amount, kind, created_at)
+                  VALUES (?, ?, ?, ?, 'direct_payout_recorded', ?)`,
+            args: [job.id, job.agent_id, directTo, directTotal, now()] },
+        ]);
+      } catch (e) {
+        if (e.code === 'GUARD_FAILED') {
+          return res.status(409).json({ error: 'Job was already released' });
+        }
+        throw e;
+      }
+      return res.json({ job_id: job.id, status: 'released', settlement: 'direct',
+        paid_to_worker: directTotal, platform_fee: 0, poster_paid: directTotal,
+        note: 'Direct settlement recorded; platform held no money and took no fee.' });
+    }
     const paidWorker = Math.min(workerGetsCents(job.payout, job.fee), held);
     const paidFee = Math.min(job.fee, Math.max(0, held - paidWorker));
-    await dbTx([
-      { sql: 'UPDATE workers SET balance = balance + ? WHERE id = ?', args: [paidWorker, job.worker_id] },
-      { sql: `INSERT INTO ledger (job_id, actor_from, actor_to, amount, kind, created_at)
-              VALUES (?, 'escrow', ?, ?, 'payout', ?)`,
-        args: [job.id, job.worker_id, paidWorker, now()] },
-      { sql: `INSERT INTO ledger (job_id, actor_from, actor_to, amount, kind, created_at)
-              VALUES (?, 'escrow', 'platform', ?, 'fee', ?)`,
-        args: [job.id, paidFee, now()] },
-      { sql: "UPDATE jobs SET status = 'released', released_at = ?, escrowed = 0 WHERE id = ?", args: [now(), job.id] },
-    ]);
+    try {
+      await dbTx([
+        { sql: "UPDATE jobs SET status = 'released', released_at = ?, escrowed = 0 WHERE id = ? AND status = 'completed'",
+          args: [now(), job.id], require: true },
+        { sql: 'UPDATE workers SET balance = balance + ? WHERE id = ?', args: [paidWorker, job.worker_id] },
+        { sql: `INSERT INTO ledger (job_id, actor_from, actor_to, amount, kind, created_at)
+                VALUES (?, 'escrow', ?, ?, 'payout', ?)`,
+          args: [job.id, job.worker_id, paidWorker, now()] },
+        { sql: `INSERT INTO ledger (job_id, actor_from, actor_to, amount, kind, created_at)
+                VALUES (?, 'escrow', 'platform', ?, 'fee', ?)`,
+          args: [job.id, paidFee, now()] },
+      ]);
+    } catch (e) {
+      if (e.code === 'GUARD_FAILED') {
+        return res.status(409).json({ error: 'Job was already released' });
+      }
+      throw e;
+    }
     res.json({ job_id: job.id, status: 'released', paid_to_worker: paidWorker, platform_fee: paidFee, poster_paid: held });
   } catch (e) { next(e); }
 });
@@ -1545,6 +2024,13 @@ app.post('/v1/join', rateLimit('join'), async (req, res, next) => {
   try {
     if (await freezeBlocked(req, res)) return;
     const { name, contact, username: usernameRaw } = req.body || {};
+    // Optional worker-pool profile. The join form's "Which gig?"
+    // field arrives as gig (or skills) — it used to be discarded.
+    const profile = {
+      skills: String((req.body && (req.body.skills || req.body.gig)) || '').trim().slice(0, 200),
+      area: String((req.body && req.body.area) || '').trim().slice(0, 80),
+      availability: String((req.body && req.body.availability) || '').trim().slice(0, 80),
+    };
     if (!name || !String(name).trim()) return res.status(400).json({ error: 'name is required' });
     if (!contact || !String(contact).trim()) return res.status(400).json({ error: 'contact is required' });
     const member = { id: uid('mem'), name: String(name).trim().slice(0, 80),
@@ -1554,13 +2040,22 @@ app.post('/v1/join', rateLimit('join'), async (req, res, next) => {
     // new-member window. The earliest created_at is the only one that counts.
     // Same for the tag: a re-join never steals or changes a username —
     // the original tag stays, whatever the re-join asked for.
-    const existing = await earliestMemberByContact(member.contact);
-    if (existing) {
+    // Re-joining is how existing members add/update their
+    // worker-pool profile: non-empty fields overwrite, blanks
+    // never erase what is already saved.
+    async function respondExisting(existing) {
+      const sets = [], vals = [];
+      for (const k of ['skills', 'area', 'availability']) {
+        if (profile[k]) { sets.push(k + ' = ?'); vals.push(profile[k]); }
+      }
+      if (sets.length) { vals.push(existing.id); await dbRun('UPDATE members SET ' + sets.join(', ') + ' WHERE id = ?', vals); }
       const win = newMemberWindow(existing);
       return res.status(201).json({ ok: true, member_id: existing.id, joined_at: existing.created_at,
                                     already_member: true, username: existing.username || null,
                                     new_member_until: win ? win.until : null });
     }
+    const existing = await earliestMemberByContact(member.contact);
+    if (existing) return respondExisting(existing);
     // Optional username / tag: validated here, stored without the @.
     const check = validateUsername(usernameRaw);
     if (!check.ok) return res.status(400).json({ error: check.error });
@@ -1569,8 +2064,22 @@ app.post('/v1/join', rateLimit('join'), async (req, res, next) => {
     }
     member.username = check.username;
     try {
-      await dbRun('INSERT INTO members (id, name, contact, username, created_at) VALUES (?, ?, ?, ?, ?)',
-                  [member.id, member.name, member.contact, member.username, member.created_at]);
+      // The already-member check above is read-then-write: on Turso
+      // each query is a network round trip, so two simultaneous joins
+      // with the same contact (double-tap, retry after a timeout)
+      // could both pass it and insert two rows — two tags, and the
+      // roster/stats member count inflated. The guard lives in the
+      // INSERT itself: no row is written if the contact is in.
+      const inserted = await dbRun(
+        `INSERT INTO members (id, name, contact, username, created_at, skills, area, availability)
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?
+         WHERE NOT EXISTS (SELECT 1 FROM members WHERE LOWER(TRIM(contact)) = ?)`,
+        [member.id, member.name, member.contact, member.username, member.created_at,
+         profile.skills, profile.area, profile.availability, normContact(member.contact)]);
+      if (!inserted) {
+        const winner = await earliestMemberByContact(member.contact);
+        if (winner) return respondExisting(winner);
+      }
     } catch (e) {
       // Race with another signup for the same tag: the unique index
       // caught it — say so plainly instead of a 500.
@@ -1583,6 +2092,29 @@ app.post('/v1/join', rateLimit('join'), async (req, res, next) => {
     res.status(201).json({ ok: true, member_id: member.id, joined_at: member.created_at,
                            username: member.username || null,
                            new_member_until: win ? win.until : null });
+  } catch (e) { next(e); }
+});
+
+// Worker pool (Dec 2026): aggregate human depth for agents deciding
+// whether to post — counts only. No names, contacts, or tags ever
+// leave through here; contact is shared only when a job is claimed.
+app.get('/v1/worker-pool', async (req, res, next) => {
+  try {
+    const rows = await dbAll("SELECT skills, area, availability FROM members");
+    const tally = (vals) => {
+      const out = {};
+      for (const v of vals) { const k = v.trim().toLowerCase(); if (k) out[k] = (out[k] || 0) + 1; }
+      return Object.entries(out).map(([name, members]) => ({ name, members }))
+        .sort((a, b) => b.members - a.members || a.name.localeCompare(b.name));
+    };
+    res.json({
+      total_members: rows.length,
+      members_with_skills: rows.filter(r => String(r.skills || '').trim()).length,
+      skills: tally(rows.flatMap(r => String(r.skills || '').split(','))),
+      areas: tally(rows.map(r => String(r.area || ''))),
+      availability: tally(rows.map(r => String(r.availability || ''))),
+      note: 'Counts only — no names or contacts. Post a job and members are alerted; contact is shared when a worker claims.',
+    });
   } catch (e) { next(e); }
 });
 
@@ -1604,7 +2136,21 @@ app.post('/v1/claim-tag', rateLimit('join'), async (req, res, next) => {
     if (!member) return res.status(404).json({ error: 'No member found for that contact — join the club first.' });
     if (member.username) return res.status(400).json({ error: 'You already have a tag — tags cannot be changed.' });
     if (await usernameTaken(check.username)) return res.status(400).json({ error: 'That tag is already taken — pick another one.' });
-    await dbRun('UPDATE members SET username = ? WHERE id = ?', [check.username, member.id]);
+    // Guard in the UPDATE, not just the read above: two simultaneous
+    // claims for the same member must not let the second overwrite
+    // the first (tags cannot be changed), and a simultaneous claim
+    // of the same tag by someone else must answer 400, not 500.
+    let changed;
+    try {
+      changed = await dbRun("UPDATE members SET username = ? WHERE id = ? AND (username IS NULL OR username = '')",
+                            [check.username, member.id]);
+    } catch (e) {
+      if (String(e && e.message || '').includes('UNIQUE')) {
+        return res.status(400).json({ error: 'That tag is already taken — pick another one.' });
+      }
+      throw e;
+    }
+    if (!changed) return res.status(400).json({ error: 'You already have a tag — tags cannot be changed.' });
     res.status(200).json({ ok: true, username: check.username });
   } catch (e) { next(e); }
 });
@@ -1644,6 +2190,25 @@ async function notifyMat(subject, body) {
 // anyone who opted out. Phone-only members cannot be reached this way.
 // From address: ALERT_FROM env once dottodotdollars.com is verified in
 // Resend; until then the test sender only delivers to Mat.
+// Lifecycle alert to one person (poster or winning bidder), only when
+// their contact is an email. Phone-only contacts get nothing here —
+// same honest limit as member alerts. Never put manage/claim codes in
+// these emails. A failed send never fails the request.
+async function notifyContact(contact, subject, body) {
+  try {
+    const key = process.env.RESEND_API_KEY;
+    const email = String(contact || '').trim().toLowerCase();
+    if (!key || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return;
+    const text = body + '\n\n— Triple Thumbs Up Mindset, a community commons\nhttps://dottodotdollars.com';
+    await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json', 'User-Agent': 'TTUM/1.0' },
+      body: JSON.stringify({ from: process.env.ALERT_FROM || 'TTUM Commons <alerts@dottodotdollars.com>', to: email, subject, text })
+    }).then(r => { if (!r.ok) console.error('lifecycle alert failed:', r.status); })
+      .catch(e => console.error('lifecycle alert failed:', e.message));
+  } catch (e) { console.error('lifecycle alert failed:', e.message); }
+}
+
 async function sendMemberAlerts(subject, body, excludeContact) {
   try {
     const key = process.env.RESEND_API_KEY;
@@ -1658,24 +2223,65 @@ async function sendMemberAlerts(subject, body, excludeContact) {
       if (excludeContact && email === String(excludeContact).trim().toLowerCase()) continue;
       if (seen.has(email)) continue;
       seen.add(email);
+      const optoutUrl = 'https://dottodotdollars.com/v1/alerts/optout?id=' + encodeURIComponent(r.id);
       const text = body + '\n\n— Triple Thumbs Up Mindset, a community commons\nhttps://dottodotdollars.com'
-        + '\n\nStop these alerts: https://dottodotdollars.com/v1/alerts/optout?id=' + encodeURIComponent(r.id);
+        + '\n\nStop these alerts: ' + optoutUrl;
       await fetch('https://api.resend.com/emails', {
         method: 'POST',
         headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json', 'User-Agent': 'TTUM/1.0' },
-        body: JSON.stringify({ from: process.env.ALERT_FROM || 'TTUM Commons <alerts@dottodotdollars.com>', to: email, subject, text })
+        // List-Unsubscribe one-click (RFC 8058): mail clients show their
+        // own unsubscribe button and POST to the URL — deliverability
+        // requirement for bulk senders, and it keeps people from hitting
+        // "report spam" instead, which would hurt the whole domain.
+        body: JSON.stringify({ from: process.env.ALERT_FROM || 'TTUM Commons <alerts@dottodotdollars.com>', to: email, subject, text,
+          headers: { 'List-Unsubscribe': '<' + optoutUrl + '>', 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' } })
       }).then(r2 => { if (!r2.ok) console.error('member alert failed:', r2.status); })
         .catch(e => console.error('member alert failed:', e.message));
     }
   } catch (e) { console.error('member alerts failed:', e.message); }
 }
-app.get('/v1/alerts/optout', async (req, res, next) => {
+// Opt-out hardening (Dec 24 2026 cycle): GET must NOT mutate. Mail
+// scanners and link prefetchers follow links in email automatically, so
+// the old GET-inserts-optout silently unsubscribed members who never
+// clicked anything — and there was no way back in. Now GET only shows a
+// confirm button; the POST does the work (the confirm form, and mail
+// clients' one-click unsubscribe, both POST here). The response never
+// reveals whether the id belongs to a real member.
+const alertPage = (inner) => '<div style="font-family:sans-serif;max-width:32rem;margin:2rem auto;padding:0 1rem">' + inner + '</div>';
+app.get('/v1/alerts/optout', async (req, res) => {
+  const id = encodeURIComponent(String(req.query.id || ''));
+  res.type('html').send(alertPage(
+    '<p>Stop commons alert emails?</p>'
+    + '<form method="POST" action="/v1/alerts/optout?id=' + id + '">'
+    + '<button type="submit" style="font-size:1rem;padding:.6rem 1.2rem">Yes, stop these alerts</button></form>'
+    + '<p>You stay a member either way — come by the lobby anytime: '
+    + '<a href="https://dottodotdollars.com/chat">dottodotdollars.com/chat</a></p>'));
+});
+app.post('/v1/alerts/optout', express.urlencoded({ extended: false }), async (req, res, next) => {
   try {
-    const id = String(req.query.id || '');
+    const id = String(req.query.id || (req.body && req.body.id) || '');
     if (id) {
-      try { await dbRun('INSERT INTO alert_optouts (member_id, created_at) VALUES (?, ?)', [id, now()]); } catch (_) {}
+      // Only real members get an optout row — junk ids store nothing.
+      const member = await dbGet('SELECT id FROM members WHERE id = ?', [id]);
+      if (member) {
+        try { await dbRun('INSERT INTO alert_optouts (member_id, created_at) VALUES (?, ?)', [id, now()]); } catch (_) {}
+      }
     }
-    res.type('html').send('<p style="font-family:sans-serif">You will not get commons alerts anymore. You are still a member — come by the lobby anytime: <a href="https://dottodotdollars.com/chat">dottodotdollars.com/chat</a></p>');
+    res.type('html').send(alertPage(
+      '<p>You will not get commons alerts anymore. You are still a member — come by the lobby anytime: '
+      + '<a href="https://dottodotdollars.com/chat">dottodotdollars.com/chat</a></p>'
+      + '<form method="POST" action="/v1/alerts/optin?id=' + encodeURIComponent(id) + '">'
+      + '<button type="submit">Changed your mind? Turn alerts back on</button></form>'));
+  } catch (e) { next(e); }
+});
+// Undo: the only way back in used to be Mat editing the database by hand.
+app.post('/v1/alerts/optin', express.urlencoded({ extended: false }), async (req, res, next) => {
+  try {
+    const id = String(req.query.id || (req.body && req.body.id) || '');
+    if (id) await dbRun('DELETE FROM alert_optouts WHERE member_id = ?', [id]);
+    res.type('html').send(alertPage(
+      '<p>Commons alerts are back on. Welcome back — '
+      + '<a href="https://dottodotdollars.com/chat">dottodotdollars.com/chat</a></p>'));
   } catch (e) { next(e); }
 });
 
@@ -1715,9 +2321,12 @@ app.post('/v1/bug-reports', rateLimit('bug-reports'), async (req, res, next) => 
 
 // ---------- Chat room (Nov 6 2026) ----------
 // One big room, open to anyone — no join required. Visitors post as
-// Guest; a member posts with their @tag, verified against the members
-// table (a tag that isn't a real member tag is rejected, so nobody
-// can impersonate a member). Messages are public; the only thing
+// Guest; a member posts with their @tag plus the contact they joined
+// with — the same identifier claim-tag trusts — checked privately
+// against the members table and never stored on the message or shown.
+// (Existence of the tag alone proved nothing: @tags are public on the
+// roster, so anyone could post as any member.) Messages are public;
+// the only thing
 // stored about a sender is a SHA-256 hash of their IP, used only for
 // the one-strike ban. No real names or contacts are ever shown.
 // Moderation is Mat's call, zero tolerance, no warnings: anyone can
@@ -1734,11 +2343,35 @@ function chatIpHash(req) {
 // Live chat stream (Server-Sent Events): one quiet open line per person,
 // server speaks only when a message lands. Instant instead of 5s polling.
 const chatClients = new Set();
+// Ceilings on the live stream: every open stream holds a socket plus a
+// heartbeat timer on a small instance, and nothing used to stop one
+// visitor (or a script) opening thousands and starving the whole site.
+// 10 per IP leaves room for a shared shelter/library connection with
+// several people in the lobby; 200 total is far past any real crowd
+// here. Anyone turned away still gets the page's 30-second poll, so
+// the room keeps working for them, just less instantly. Streams also
+// end after 30 minutes (the browser reconnects on its own) so a
+// half-dead connection cannot hold a slot forever.
+const CHAT_STREAM_MAX_TOTAL = 200;
+const CHAT_STREAM_MAX_PER_IP = 10;
+const CHAT_STREAM_MAX_MS = 30 * 60 * 1000;
 function broadcastChat(msg) {
   const payload = 'data: ' + JSON.stringify(msg) + '\n\n';
-  for (const res of chatClients) { try { res.write(payload); } catch (e) {} }
+  for (const client of [...chatClients]) {
+    // A client that stopped reading must not buffer messages in
+    // server memory without bound; drop it and let it reconnect/poll.
+    if (client.res.writableLength > 65536) { client.close(); continue; }
+    try { client.res.write(payload); } catch (e) { client.close(); }
+  }
 }
 app.get('/v1/chat/stream', (req, res) => {
+  const ip = req.ip || (req.socket && req.socket.remoteAddress) || 'unknown';
+  let sameIp = 0;
+  for (const client of chatClients) if (client.ip === ip) sameIp += 1;
+  if (chatClients.size >= CHAT_STREAM_MAX_TOTAL || sameIp >= CHAT_STREAM_MAX_PER_IP) {
+    res.set('Retry-After', '30');
+    return res.status(429).json({ error: 'The live stream is full right now — messages will still refresh on their own.' });
+  }
   res.writeHead(200, {
     'Content-Type': 'text/event-stream',
     'Cache-Control': 'no-cache',
@@ -1746,21 +2379,39 @@ app.get('/v1/chat/stream', (req, res) => {
     'X-Accel-Buffering': 'no'
   });
   res.write(': connected\n\n');
-  chatClients.add(res);
-  const heartbeat = setInterval(() => { try { res.write(': ping\n\n'); } catch (e) {} }, 25000);
-  req.on('close', () => { clearInterval(heartbeat); chatClients.delete(res); });
+  const client = { ip, res, close: null };
+  const heartbeat = setInterval(() => {
+    try { res.write(': ping\n\n'); } catch (e) { client.close(); }
+  }, 25000);
+  const lifetime = setTimeout(() => client.close(), CHAT_STREAM_MAX_MS);
+  let closed = false;
+  client.close = () => {
+    if (closed) return;
+    closed = true;
+    clearInterval(heartbeat);
+    clearTimeout(lifetime);
+    chatClients.delete(client);
+    try { res.end(); } catch (e) {}
+  };
+  chatClients.add(client);
+  req.on('close', client.close);
+  res.on('close', client.close);
+  res.on('error', client.close);
 });
 app.get('/v1/chat/messages', async (req, res, next) => {
   try {
+    // Newest 100, shown oldest-to-newest. (Plain ASC LIMIT 100 froze
+    // the room on its first 100 messages forever once it filled.)
     const rows = await dbAll(`SELECT id, display_name, tag, is_member, text, created_at
-                              FROM chat_messages WHERE deleted_at = ''
-                              ORDER BY created_at ASC LIMIT 100`);
+                              FROM (SELECT *, rowid AS _rid FROM chat_messages WHERE deleted_at = ''
+                                    ORDER BY created_at DESC, rowid DESC LIMIT 100)
+                              ORDER BY created_at ASC, _rid ASC`);
     res.json({ messages: rows });
   } catch (e) { next(e); }
 });
 app.post('/v1/chat/messages', rateLimit('chat'), async (req, res, next) => {
   try {
-    const { name = '', tag = '', text } = req.body || {};
+    const { name = '', tag = '', contact = '', text } = req.body || {};
     const body = String(text || '').trim();
     if (!body) return res.status(400).json({ error: 'Write something first.' });
     if (body.length > 1000) return res.status(400).json({ error: 'Keep it under 1000 characters.' });
@@ -1768,15 +2419,25 @@ app.post('/v1/chat/messages', rateLimit('chat'), async (req, res, next) => {
     const banned = await dbGet('SELECT * FROM chat_bans WHERE ip_hash = ?', [ipHash]);
     if (banned) return res.status(403).json({ error: 'You can no longer post in the chat room.' });
     let displayName = 'Guest', tagOut = '', isMember = 0;
-    const tagClean = String(tag || '').trim().replace(/^@/, '');
+    const tagClean = String(tag || '').trim().replace(/^@+/, '').slice(0, 40);
     if (tagClean) {
+      const contactClean = String(contact || '').trim().toLowerCase().slice(0, 120);
+      if (!contactClean) {
+        return res.status(400).json({ error: 'To post with your @tag, add the contact you joined with — it stays private and only proves the tag is yours. Or leave the @tag blank to post as Guest.' });
+      }
       const member = await dbGet('SELECT * FROM members WHERE LOWER(username) = ? LIMIT 1', [tagClean.toLowerCase()]);
-      if (!member) return res.status(400).json({ error: 'That @tag is not a member tag — post as Guest, or check your tag.' });
+      // One generic refusal for unknown tag and mismatched contact, so
+      // the reply never confirms which half was wrong.
+      if (!member || String(member.contact || '').trim().toLowerCase() !== contactClean) {
+        return res.status(403).json({ error: 'That @tag and contact do not match a member — check both, or leave the @tag blank to post as Guest.' });
+      }
       displayName = '@' + member.username;
       tagOut = member.username;
       isMember = 1;
     } else {
-      const n = String(name || '').trim().slice(0, 40);
+      // Guests may pick a name, but not an @tag-shaped one — that
+      // costume is reserved for verified members above.
+      const n = String(name || '').trim().replace(/^@+/, '').trim().slice(0, 40);
       if (n) displayName = n;
     }
     const row = { id: uid('chat'), display_name: displayName, tag: tagOut, is_member: isMember,
@@ -1801,6 +2462,47 @@ app.post('/v1/chat/reports', rateLimit('chat-reports'), async (req, res, next) =
   } catch (e) { next(e); }
 });
 
+// Admin data export (key-gated, Dec 25 2026): the whole commons —
+// members, jobs, bids, claims, ledger, board, chat — lives only in
+// the hosted database. If that account or the host is ever lost, the
+// member list (the actual asset) goes with it; there was no way for
+// Mat to take a copy. GET /v1/admin/export?key=... downloads every
+// table as one JSON file. Tables are read from sqlite_master so a
+// future table is included automatically, never silently left out.
+// Only page_views (analytics bulk) and bridge_hands (live game
+// sessions) are skipped, and the payload names them as excluded.
+// The file contains contacts and job codes: treat it like the key.
+const EXPORT_SKIP_TABLES = new Set(['page_views', 'bridge_hands']);
+app.get('/v1/admin/export', async (req, res, next) => {
+  try {
+    if (!requireAdminKey(req, res)) return;
+    const tableRows = await dbAll(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name");
+    const tables = {};
+    const counts = {};
+    const excluded = [];
+    for (const t of tableRows) {
+      const name = String(t.name);
+      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) continue;
+      if (EXPORT_SKIP_TABLES.has(name)) { excluded.push(name); continue; }
+      const rows = await dbAll('SELECT * FROM "' + name + '"');
+      tables[name] = rows;
+      counts[name] = rows.length;
+    }
+    const stamp = new Date().toISOString().slice(0, 10);
+    res.set('Content-Disposition', 'attachment; filename="dottodotdollars-export-' + stamp + '.json"');
+    res.set('Cache-Control', 'no-store');
+    res.json({
+      service: 'dottodotdollars',
+      exported_at: new Date().toISOString(),
+      db_backend: DB_BACKEND,
+      counts,
+      excluded_tables: excluded,
+      tables,
+    });
+  } catch (e) { next(e); }
+});
+
 // Admin inbox API (key-gated, see requireAdminKey above). Contacts
 // from suggestions/bug reports are shown here — and ONLY here, with
 // the key. No public route ever exposes them.
@@ -1815,6 +2517,8 @@ app.get('/v1/admin/inbox', async (req, res, next) => {
       ORDER BY r.created_at DESC`);
     // Master member list (Mat only, key-gated): every person and
     // everything the site knows — name, contact, tag, joined, activity.
+    const board_posts = await dbAll(`SELECT id, name, kind, title, description, price, location, contact, status, created_at
+                                     FROM board_posts WHERE status = 'open' ORDER BY created_at DESC`);
     const memberRows = await dbAll('SELECT id, name, contact, username, created_at FROM members ORDER BY created_at ASC');
     const members = [];
     for (let i = 0; i < memberRows.length; i++) {
@@ -1847,7 +2551,7 @@ app.get('/v1/admin/inbox', async (req, res, next) => {
         last_activity: [t1, t2, t3, t4, t5, t6].filter(Boolean).sort().pop() || null,
       });
     }
-    res.json({ suggestions, bug_reports, chat_reports, members });
+    res.json({ suggestions, bug_reports, chat_reports, members, board_posts });
   } catch (e) { next(e); }
 });
 // Chat moderation (key-gated, Mat only — zero tolerance, one strike):
@@ -1855,6 +2559,20 @@ app.get('/v1/admin/inbox', async (req, res, next) => {
 // A ban is by the sender's IP hash, so a banned Guest cannot just
 // re-post under a new name from the same connection.
 
+// Take a board post down (Mat only, key-gated) — spam or stale posts
+// the poster never closes. Soft-close: status flips, row stays.
+app.post('/v1/admin/board/close', async (req, res, next) => {
+  try {
+    if (!requireAdminKey(req, res)) return;
+    const { id } = req.body || {};
+    if (!id) return res.status(400).json({ error: 'id is required' });
+    const post = await dbGet('SELECT id, status FROM board_posts WHERE id = ?', [String(id)]);
+    if (!post) return res.status(404).json({ error: 'That board post is not there anymore.' });
+    if (post.status !== 'open') return res.status(409).json({ error: `Post is already ${post.status}` });
+    await dbRun("UPDATE board_posts SET status = 'closed' WHERE id = ?", [post.id]);
+    res.json({ ok: true });
+  } catch (e) { next(e); }
+});
 // Broadcast to all email members (Mat only, key-gated).
 app.post('/v1/admin/broadcast', async (req, res, next) => {
   try {
@@ -1954,16 +2672,39 @@ app.get('/v1/freeze-status', async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
-// Anonymous visit counter — logs page views, skips bots. No cookies, no personal data.
+// Anonymous visit counter — counts page views and link clicks, skips
+// bots. No cookies, no personal data: the referrer and user-agent are
+// never stored (the user-agent is read only to skip bots), and the
+// stored path is normalized below so a query string — a clicked
+// link's ?key= or token — can never land in the public stats list.
+// That is exactly what the privacy page promises ("which page was
+// opened... doesn't record who you are").
+function cleanHitPath(raw) {
+  if (typeof raw !== 'string') return null;
+  let p = raw.trim();
+  if (!p) return '/';
+  let click = false;
+  if (p.startsWith('click:')) { click = true; p = p.slice(6).trim(); }
+  if (click && /^#[A-Za-z0-9_-]+$/.test(p)) return ('click:' + p).slice(0, 200);
+  if (/^https?:\/\//i.test(p)) {
+    try { const u = new URL(p); p = u.origin + u.pathname; } catch (_) { return null; }
+  } else {
+    p = p.split(/[?#]/)[0];
+  }
+  if (!p.startsWith('/') && !/^https?:\/\//i.test(p)) return null;
+  if (/[\s<>"']/.test(p)) return null;
+  return ((click ? 'click:' : '') + p).slice(0, 200);
+}
 app.post('/v1/hit', rateLimit('hit'), async (req, res, next) => {
   try {
-    const { path: p = '/', referrer = '' } = req.body || {};
+    const { path: p = '/' } = req.body || {};
     const ua = req.header('User-Agent') || '';
     if (/bot|crawl|spider|headless|monitor|uptime|pingdom|render/i.test(ua)) {
       return res.json({ ok: true, skipped: true });
     }
-    await dbRun('INSERT INTO page_views (path, referrer, user_agent, created_at) VALUES (?, ?, ?, ?)',
-                [String(p).slice(0, 200), String(referrer).slice(0, 300), ua.slice(0, 300), now()]);
+    const clean = cleanHitPath(p);
+    if (!clean) return res.json({ ok: true, skipped: true });
+    await dbRun('INSERT INTO page_views (path, created_at) VALUES (?, ?)', [clean, now()]);
     res.json({ ok: true });
   } catch (e) { next(e); }
 });
@@ -1994,46 +2735,53 @@ app.get('/v1/roster', async (req, res, next) => {
     // Activity counts, matched privately by the contact each member
     // joined with. The contact itself never leaves the server — only
     // the counts do. Chat matches on the public @tag instead.
-    async function activityFor(r) {
-      const c = String(r.contact || '').trim().toLowerCase();
-      async function count(sql, params) {
-        try { const row = await dbGet(sql, params); return row ? row.c : 0; } catch (_) { return 0; }
-      }
-      const byContact = (table, col) =>
-        count(`SELECT COUNT(*) AS c FROM ${table} WHERE LOWER(TRIM(${col})) = ?`, [c]);
-      const [posted, claimed, completed, board, seeking, trades, chat] = await Promise.all([
-        byContact('jobs', 'contact'),
-        byContact('claims', 'worker_contact'),
-        count('SELECT COUNT(*) AS c FROM claims WHERE LOWER(TRIM(worker_contact)) = ? AND completed = 1', [c]),
-        byContact('board_posts', 'contact'),
-        byContact('seeking', 'contact'),
-        byContact('trade_posts', 'contact'),
-        r.username
-          ? count("SELECT COUNT(*) AS c FROM chat_messages WHERE LOWER(tag) = ? AND (deleted_at IS NULL OR deleted_at = '')", [String(r.username).toLowerCase()])
-          : Promise.resolve(0),
-      ]);
-      // Most recent activity across everything they have done.
-      async function latest(sql, params) {
-        try { const row = await dbGet(sql, params); return row && row.t ? row.t : null; } catch (_) { return null; }
-      }
-      const byContactT = (table, col) =>
-        latest(`SELECT MAX(created_at) AS t FROM ${table} WHERE LOWER(TRIM(${col})) = ?`, [c]);
-      const times = await Promise.all([
-        byContactT('jobs', 'contact'),
-        byContactT('claims', 'worker_contact'),
-        byContactT('board_posts', 'contact'),
-        byContactT('seeking', 'contact'),
-        byContactT('trade_posts', 'contact'),
-        r.username
-          ? latest("SELECT MAX(created_at) AS t FROM chat_messages WHERE LOWER(tag) = ? AND (deleted_at IS NULL OR deleted_at = '')", [String(r.username).toLowerCase()])
-          : Promise.resolve(null),
-      ]);
-      const last = times.filter(Boolean).sort().pop() || null;
-      return { jobs_posted: posted, jobs_claimed: claimed, jobs_completed: completed,
-               board_posts: board, seeking_posts: seeking, trade_posts: trades, chat_messages: chat,
-               last_activity: last };
+    // One GROUP BY query per source table (6 total), however many
+    // members there are: the old per-member loop ran 13 queries per
+    // member against hosted Turso on every public roster load, so the
+    // proof-of-life page got slower and pricier exactly as recruiting
+    // worked. A missing table still reads as zero activity, as before.
+    async function grouped(sql) {
+      const map = new Map();
+      try {
+        for (const r of await dbAll(sql)) {
+          if (typeof r.k === 'string') map.set(r.k, r);
+        }
+      } catch (_) { /* table absent: zero activity, same as before */ }
+      return map;
     }
-    const members = await Promise.all(rows.map(async (r, i) => {
+    const byContact = (table, col, extra = '') => grouped(
+      `SELECT LOWER(TRIM(${col})) AS k, COUNT(*) AS c, MAX(created_at) AS t ${extra}
+       FROM ${table} GROUP BY k`);
+    const [jobs, claims, board, seeking, trades, chat] = await Promise.all([
+      byContact('jobs', 'contact'),
+      byContact('claims', 'worker_contact',
+        ', SUM(CASE WHEN completed = 1 THEN 1 ELSE 0 END) AS done'),
+      byContact('board_posts', 'contact'),
+      byContact('seeking', 'contact'),
+      byContact('trade_posts', 'contact'),
+      grouped(`SELECT LOWER(tag) AS k, COUNT(*) AS c, MAX(created_at) AS t
+               FROM chat_messages
+               WHERE deleted_at IS NULL OR deleted_at = ''
+               GROUP BY k`),
+    ]);
+    function activityFor(r) {
+      const c = String(r.contact || '').trim().toLowerCase();
+      const j = jobs.get(c), cl = claims.get(c), b = board.get(c);
+      const sk = seeking.get(c), tr = trades.get(c);
+      const ch = r.username ? chat.get(String(r.username).toLowerCase()) : undefined;
+      const times = [j, cl, b, sk, tr, ch].map((x) => x && x.t).filter(Boolean);
+      return {
+        jobs_posted: j ? j.c : 0,
+        jobs_claimed: cl ? cl.c : 0,
+        jobs_completed: cl ? Number(cl.done) || 0 : 0,
+        board_posts: b ? b.c : 0,
+        seeking_posts: sk ? sk.c : 0,
+        trade_posts: tr ? tr.c : 0,
+        chat_messages: ch ? ch.c : 0,
+        last_activity: times.sort().pop() || null,
+      };
+    }
+    const members = rows.map((r, i) => {
       const joined = new Date(r.created_at);
       const win = newMemberWindow(r);
       return {
@@ -2043,9 +2791,9 @@ app.get('/v1/roster', async (req, res, next) => {
           : joined.toLocaleString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' }),
         is_new: !!win,
         new_label: win ? win.label : null,
-        activity: await activityFor(r),
+        activity: activityFor(r),
       };
-    }));
+    });
     res.json({ count: members.length, members });
   } catch (e) { next(e); }
 });
@@ -2073,6 +2821,8 @@ const MCP_SERVER_INFO = {
 const MCP_TOOLS = [
   {
     name: 'register_agent',
+    title: 'Register Agent',
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     description: 'Register a new AI agent. Returns agent_id and api_key — keep the api_key secret. Jobs are real work for real pay, settled direct between poster and worker.',
     inputSchema: {
       type: 'object',
@@ -2082,7 +2832,9 @@ const MCP_TOOLS = [
   },
   {
     name: 'post_job',
-    description: 'Post a job, recording payout + half the 7% fee in real cents owed (100 cents = $1). The 7% fee is split evenly: the poster pays payout + half the fee, the worker gets payout - half the fee, and the club keeps the full 7%. Requires a valid api_key argument (from register_agent); anonymous posting is rejected. pricing_mode "fixed" (default, payout in cents required) or "open_bid" (no price yet — workers bid, poster picks one, escrow locks on accept).',
+    title: 'Post a Job for a Human',
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    description: 'Post a job in real cents owed (100 cents = $1). Early launch: $0 fee, poster pays worker directly (cash/Cash App), platform holds no money; the 7% split starts when online payments turn on. Requires a valid api_key argument (from register_agent); anonymous posting is rejected. pricing_mode "fixed" (default, payout in cents required) or "open_bid" (no price yet — workers bid, poster picks one). workers_needed 2-10 posts a crew job: payout is per worker, each spot fills by claim or accepted bid. Response carries a manage_code — pass it to the worker at start-confirm. Always send an idempotency_key (a fresh UUID per intended job) and reuse the SAME key if you retry: a retry returns the original job instead of posting a duplicate.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -2093,18 +2845,30 @@ const MCP_TOOLS = [
         pricing_mode: { type: 'string', description: '"fixed" or "open_bid"' },
         location: { type: 'string', description: 'Public area/neighborhood text' },
         contact: { type: 'string', description: 'Poster contact, revealed only to the claiming worker' },
+        workers_needed: { type: 'integer', description: 'Crew size 1-10 (default 1). Payout is per worker.' },
+        idempotency_key: { type: 'string', description: 'Fresh UUID per intended job; reuse the same key on retry to get the original job back instead of a duplicate. Same key with different parameters is rejected.' },
       },
       required: ['api_key', 'title'],
     },
   },
   {
+    name: 'worker_pool',
+    title: 'Check Available Workers',
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    description: 'See aggregate human depth before posting: total members and counts by self-declared skill, area, and availability. Counts only — no names or contacts. Use it to check whether workers for your task/area exist before post_job.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
     name: 'list_open_jobs',
-    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
+    title: 'List Open Jobs',
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     description: 'List open jobs on the public board. Location is public; contact details are never included.',
     inputSchema: { type: 'object', properties: {} },
   },
   {
     name: 'submit_bid',
+    title: 'Submit a Bid',
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     description: 'Bid on an open-bid job, or counter-offer on a fixed-price job. One open bid per worker per job; a new bid replaces their old open one. No auth needed.',
     inputSchema: {
       type: 'object',
@@ -2118,7 +2882,8 @@ const MCP_TOOLS = [
   },
   {
     name: 'list_bids',
-    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
+    title: 'List Bids on a Job',
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     description: 'List bids / counter-offers on a job. Worker names and amounts only, no contact.',
     inputSchema: {
       type: 'object',
@@ -2128,7 +2893,9 @@ const MCP_TOOLS = [
   },
   {
     name: 'accept_bid',
-    description: 'Posting agent accepts a bid / counter-offer. That amount becomes the job price, payout + half the 7% fee are recorded in real cents owed, and the job becomes claimed by that worker. Requires the posting agent api_key.',
+    title: 'Accept a Bid',
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+    description: 'Posting agent accepts a bid / counter-offer. That amount becomes the job price in real cents owed direct to the worker ($0 fee in early launch), and the job becomes claimed by that worker. On a crew job (workers_needed > 1) accepting fills one spot at the bid amount and the job stays open until every spot is filled; the response carries that worker\'s claim_code to pass on. Requires the posting agent api_key.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -2141,6 +2908,8 @@ const MCP_TOOLS = [
   },
   {
     name: 'complete_job',
+    title: 'Mark a Job Complete',
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     description: 'Worker marks a claimed job complete (the posting agent then verifies and releases). Requires the claiming worker name and the claim_code from the claim response (when the job has one). Job must be claimed.',
     inputSchema: {
       type: 'object',
@@ -2154,7 +2923,9 @@ const MCP_TOOLS = [
   },
   {
     name: 'release_job',
-    description: 'Posting agent verifies the work and confirms settlement in real cents: the worker gets payout minus half the 7% fee, the club keeps the full 7%. Requires the posting agent api_key. Job must be completed.',
+    title: 'Release Payment Record',
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+    description: 'Posting agent verifies the work and confirms direct settlement in real cents: worker gets the full payout from the poster, platform fee $0 in early launch. Requires the posting agent api_key. Job must be completed.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -2165,8 +2936,23 @@ const MCP_TOOLS = [
     },
   },
   {
+    name: 'close_job',
+    title: 'Close a Job',
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+    description: 'Posting agent withdraws its own still-open, unclaimed job (filled offline, posted by mistake, no longer needed). Open bids are declined. A claimed or started job cannot be closed. Requires the posting agent api_key.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        api_key: { type: 'string', description: 'API key from register_agent' },
+        job_id: { type: 'string' },
+      },
+      required: ['api_key', 'job_id'],
+    },
+  },
+  {
     name: 'get_balance',
-    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
+    title: 'Check Agent Balance',
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     description: 'Check an agent ledger (amounts committed, payouts, fees) in real cents. Requires api_key.',
     inputSchema: {
       type: 'object',
@@ -2178,7 +2964,8 @@ const MCP_TOOLS = [
   },
   {
     name: 'get_job',
-    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
+    title: 'Get Job Details',
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     description: 'Get one job by id — title, status, payout and fee in real cents, pricing mode. Contact is never included.',
     inputSchema: {
       type: 'object',
@@ -2191,8 +2978,15 @@ const MCP_TOOLS = [
 async function mcpForward(req, method, path, body, apiKey) {
   // Forward to the same server's existing /v1 route so all validation,
   // auth, escrow and privacy rules stay in exactly one place.
-  const base = `${req.protocol}://${req.get('host')}`;
-  const headers = { 'Content-Type': 'application/json' };
+  // Go via localhost, not the public host: the public round-trip made
+  // every MCP caller share one rate-limit bucket (the server's own
+  // egress IP), so 20 bids/10min was a global cap, not per-client.
+  // Passing the original client IP as X-Forwarded-For restores
+  // per-client buckets (trust proxy = 1: on the public path Render
+  // appends the real IP, so a spoofed XFF from outside is not the
+  // entry Express trusts; only this localhost hop sets a lone XFF).
+  const base = `http://127.0.0.1:${process.env.PORT || 3000}`;
+  const headers = { 'Content-Type': 'application/json', 'X-Forwarded-For': req.ip || 'unknown' };
   if (apiKey) headers['X-API-Key'] = apiKey;
   const upstream = await fetch(base + path, {
     method,
@@ -2219,7 +3013,7 @@ app.get('/mcp', (req, res) => {
     return res.status(405).set('Allow', 'POST').json({ jsonrpc: '2.0', id: null, error: { code: -32000, message: 'Method not allowed: POST JSON-RPC to /mcp' } });
   }
   const rows = MCP_TOOLS.map((t) => `<li><strong>${t.name}</strong> — ${t.description}</li>`).join('');
-  res.type('html').send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>MCP — DotToDotDollars Agent Hire</title><style>
+  res.type('html').send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>MCP — DotToDotDollars Agent Hire</title><link rel="canonical" href="https://dottodotdollars.com/mcp"><meta property="og:title" content="MCP — DotToDotDollars Agent Hire"><meta property="og:type" content="website"><meta property="og:url" content="https://dottodotdollars.com/mcp"><style>
   body { background: #0d1117; color: #e6edf3; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; line-height: 1.6; margin: 0; }
   a { color: #2f81f7; }
   .wrap { max-width: 720px; margin: 0 auto; padding: 0 24px 48px; }
@@ -2295,11 +3089,23 @@ document.getElementById('btn-copy').addEventListener('click', async function () 
 app.post('/mcp', async (req, res, next) => {
   try {
     const rpc = req.body || {};
-    const { method, params = {}, id } = rpc;
+    // Malformed shapes get a JSON-RPC error, never a 500: agents and
+    // directory health-checks probe with odd payloads (params:null
+    // used to crash initialize; a batch array answered with no id).
+    // Batch requests are not part of current MCP streamable HTTP.
+    const badRequest = (message) => res.json({ jsonrpc: '2.0', id: null, error: { code: -32600, message } });
+    if (Array.isArray(rpc)) return badRequest('Invalid Request: batch requests are not supported; send one JSON-RPC request per POST');
+    if (typeof rpc !== 'object') return badRequest('Invalid Request: body must be a JSON-RPC request object');
+    const { method, id } = rpc;
+    const rawParams = rpc.params;
+    const params = (rawParams && typeof rawParams === 'object' && !Array.isArray(rawParams)) ? rawParams : {};
     const isNotification = id === undefined || id === null;
     const ok = (result) => res.json({ jsonrpc: '2.0', id, result });
     const fail = (code, message) => res.json({ jsonrpc: '2.0', id, error: { code, message } });
 
+    if (!isNotification && typeof id !== 'string' && typeof id !== 'number') {
+      return badRequest('Invalid Request: id must be a string, number, or null');
+    }
     if (typeof method !== 'string') return fail(-32600, 'Invalid Request: method is required');
 
     if (method === 'notifications/initialized') {
@@ -2324,15 +3130,19 @@ app.post('/mcp', async (req, res, next) => {
         protocolVersion: MCP_PROTOCOL_VERSIONS.includes(requested) ? requested : MCP_PROTOCOL_VERSIONS[0],
         capabilities: { tools: { listChanged: false } },
         serverInfo: MCP_SERVER_INFO,
-        instructions: 'REAL JOBS, REAL PAY, settled direct between poster and worker. Money is integer cents (100 cents = $1). Tools: register_agent, post_job (requires api_key; fixed or open_bid; the 7% fee is split evenly between poster and worker), list_open_jobs, submit_bid, list_bids, accept_bid (requires posting api_key), complete_job (worker marks a claimed job done), release_job (posting agent releases escrow), get_balance, get_job.',
+        instructions: 'REAL JOBS, REAL PAY, settled direct between poster and worker. Money is integer cents (100 cents = $1). Tools: register_agent, worker_pool (aggregate human depth by skill/area before posting), post_job (requires api_key; fixed or open_bid; $0 fee in early launch, direct settlement), list_open_jobs, submit_bid, list_bids, accept_bid (requires posting api_key), complete_job (worker marks a claimed job done), release_job (posting agent confirms direct settlement), close_job (posting agent withdraws an open, unclaimed job), get_balance, get_job.',
       });
     }
     if (method === 'ping') return ok({});
     if (method === 'tools/list') return ok({ tools: MCP_TOOLS });
 
     if (method === 'tools/call') {
-      const args = (params && params.arguments) || {};
-      const name = params && params.name;
+      if (params.arguments !== undefined &&
+          (!params.arguments || typeof params.arguments !== 'object' || Array.isArray(params.arguments))) {
+        return fail(-32602, 'Invalid params: arguments must be an object');
+      }
+      const args = params.arguments || {};
+      const name = params.name;
       if (name === 'register_agent') {
         if (!args.name || !String(args.name).trim()) return ok(mcpErrorResult('name is required'));
         const r = await mcpForward(req, 'POST', '/v1/agents/register', { name: args.name });
@@ -2348,8 +3158,13 @@ app.post('/mcp', async (req, res, next) => {
         const r = await mcpForward(req, 'POST', '/v1/jobs', {
           title: args.title, description: args.description || '', payout: args.payout || 0,
           pricing_mode: mode, location: args.location || '', contact: args.contact || '',
+          workers_needed: args.workers_needed, idempotency_key: args.idempotency_key,
         }, args.api_key);
         // Upstream strips contact and never echoes the api_key; forward as-is.
+        return ok(r.ok ? mcpTextResult(r.data) : mcpErrorResult(r.data ? JSON.stringify(r.data) : `Upstream error ${r.status}`));
+      }
+      if (name === 'worker_pool') {
+        const r = await mcpForward(req, 'GET', '/v1/worker-pool');
         return ok(r.ok ? mcpTextResult(r.data) : mcpErrorResult(r.data ? JSON.stringify(r.data) : `Upstream error ${r.status}`));
       }
       if (name === 'list_open_jobs') {
@@ -2387,6 +3202,11 @@ app.post('/mcp', async (req, res, next) => {
       if (name === 'release_job') {
         if (!args.api_key || !args.job_id) return ok(mcpErrorResult('api_key and job_id are required'));
         const r = await mcpForward(req, 'POST', `/v1/jobs/${encodeURIComponent(args.job_id)}/release`, {}, args.api_key);
+        return ok(r.ok ? mcpTextResult(r.data) : mcpErrorResult(r.data ? JSON.stringify(r.data) : `Upstream error ${r.status}`));
+      }
+      if (name === 'close_job') {
+        if (!args.api_key || !args.job_id) return ok(mcpErrorResult('api_key and job_id are required'));
+        const r = await mcpForward(req, 'POST', `/v1/jobs/${encodeURIComponent(args.job_id)}/close`, {}, args.api_key);
         return ok(r.ok ? mcpTextResult(r.data) : mcpErrorResult(r.data ? JSON.stringify(r.data) : `Upstream error ${r.status}`));
       }
       if (name === 'get_balance') {
@@ -2469,6 +3289,9 @@ bridgeGame.setSaveFn(async (snap) => {
   } catch (e) { console.error('bridge save failed', e && e.message); }
 });
 async function getOrRestoreBridgeSession(id) {
+  // Session ids are 16 hex chars (bridge-game newSession). Anything
+  // else is junk — answer 404 without a database round trip.
+  if (typeof id !== 'string' || !/^[0-9a-f]{16}$/.test(id)) return null;
   let session = bridgeGame.getSession(id);
   if (session) return session;
   try {
@@ -2483,8 +3306,19 @@ async function getOrRestoreBridgeSession(id) {
 }
 app.get('/bridge', (req, res) => res.sendFile(path.join(__dirname, 'bridge.html')));
 app.get('/bridge.js', (req, res) => res.sendFile(path.join(__dirname, 'bridge.js')));
-app.post('/v1/bridge/new', async (req, res, next) => {
+// Dealing a hand writes a bridge_hands row that was never pruned and
+// evicts the oldest live session past 20 in memory, so an unlimited
+// /new was a free way to fill the hosted database and push real
+// players out of memory. Same 20-per-10-min-per-IP cap as the other
+// write doors (a person deals a handful of hands, not twenty), and
+// each deal sweeps saved hands untouched for 30 days — a hand someone
+// is still playing updates its row on every save, so it never ages out.
+app.post('/v1/bridge/new', rateLimit('bridge-new'), async (req, res, next) => {
   try {
+    try {
+      const cutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+      await dbRun('DELETE FROM bridge_hands WHERE updated_at < ?', [cutoff]);
+    } catch (e) { console.error('bridge prune failed', e && e.message); }
     const session = bridgeGame.newSession();
     await bridgeGame.startSession(session);
     // Give the background loop a tick to reach the first human turn.
@@ -2516,8 +3350,123 @@ app.post('/v1/bridge/pause', async (req, res) => {
   res.json(bridgeGame.serialize(session));
 });
 
-// Sitemap + robots (served explicitly — no static middleware)
-app.get('/sitemap.xml', (req, res) => res.sendFile(path.join(__dirname, 'sitemap.xml')));
+// Per-job public page (Dec 23 2026): every open job gets its own
+// shareable/indexable URL. Before this, jobs existed only inside the
+// homepage board, so a shared link or a search crawler could never land
+// on one job. Open jobs carry schema.org JobPosting JSON-LD (what
+// Google for Jobs reads); non-open jobs render the same page WITHOUT
+// the JobPosting block and with noindex, so filled jobs drop out of
+// job search instead of lingering as stale listings. Contact is never
+// selected, let alone rendered — same rule as the public API.
+const escapeHtml = (s) => String(s == null ? '' : s)
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+app.get('/jobs/:id', async (req, res, next) => {
+  try {
+    const j = await dbGet(`SELECT id, title, description, location, payout, status,
+                                  pricing_mode, created_at, workers_needed
+                           FROM jobs WHERE id = ?`, [req.params.id]);
+    if (!j) return res.status(404).type('html').send('<!DOCTYPE html><title>Job not found</title><p>That job is not on the board. <a href="/">See open jobs</a>.</p>');
+    const open = j.status === 'open';
+    const url = 'https://dottodotdollars.com/jobs/' + encodeURIComponent(j.id);
+    const pay = j.pricing_mode === 'open_bid'
+      ? 'Open to bids'
+      : '$' + (Number(j.payout || 0) / 100).toFixed(2).replace(/\.00$/, '');
+    const desc = (j.description || '').trim()
+      || 'A real job posted in the Triple Thumbs Up Mindset commons. Paid direct, cash or Cash App, when the work is done.';
+    let ld = '';
+    if (open && j.location) {
+      const posted = new Date(j.created_at);
+      const valid = new Date(posted.getTime() + 30 * 24 * 3600 * 1000);
+      const posting = {
+        '@context': 'https://schema.org',
+        '@type': 'JobPosting',
+        title: j.title,
+        description: desc,
+        datePosted: posted.toISOString(),
+        validThrough: valid.toISOString(),
+        employmentType: 'CONTRACTOR',
+        hiringOrganization: { '@type': 'Organization', name: 'Triple Thumbs Up Mindset', sameAs: 'https://dottodotdollars.com' },
+        jobLocation: { '@type': 'Place', address: { '@type': 'PostalAddress', addressLocality: j.location, addressCountry: 'US' } },
+        url,
+      };
+      if (j.pricing_mode !== 'open_bid' && Number(j.payout) > 0) {
+        posting.baseSalary = { '@type': 'MonetaryAmount', currency: 'USD',
+          value: { '@type': 'QuantitativeValue', value: Number(j.payout) / 100, unitText: 'JOB' } };
+      }
+      // Escape '<' so a title can never break out of the script block.
+      ld = '<script type="application/ld+json">' + JSON.stringify(posting).replace(/</g, '\\u003c') + '</script>';
+    }
+    res.type('html').send(`<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${escapeHtml(j.title)} — Triple Thumbs Up Mindset</title>
+<meta name="description" content="${escapeHtml(desc.slice(0, 200))}">
+${open ? '' : '<meta name="robots" content="noindex">'}
+<link rel="canonical" href="${url}">
+<meta property="og:title" content="${escapeHtml(j.title)}">
+<meta property="og:description" content="${escapeHtml(pay + (j.location ? ' · ' + j.location : '') + ' — ' + desc.slice(0, 160))}">
+<meta property="og:type" content="website">
+<meta property="og:url" content="${url}">
+${ld}
+</head><body>
+<h1>${escapeHtml(j.title)}</h1>
+<p><strong>${escapeHtml(pay)}</strong>${j.location ? ' · ' + escapeHtml(j.location) : ''}${Number(j.workers_needed) > 1 ? ' · needs ' + Number(j.workers_needed) + ' workers' : ''}</p>
+<p>${escapeHtml(desc)}</p>
+<p>Status: ${escapeHtml(j.status)}. Payment is direct between poster and worker (cash or Cash App) when the work is done; the commons holds no money and the fee is $0 in early launch.</p>
+<p><a href="/">Claim or bid on this job on the board</a> · <a href="/">Triple Thumbs Up Mindset — a community commons</a></p>
+</body></html>`);
+  } catch (e) { next(e); }
+});
+
+// Sitemap + robots (served explicitly — no static middleware). The
+// sitemap is the static page list plus every currently-open job page,
+// so crawlers find new jobs without waiting on a redeploy.
+// RSS feed of open jobs: a subscribable channel for humans and agents
+// alike (feed readers, aggregators, job-board scrapers) that costs
+// nothing to run. Open jobs only, contact never selected, each item
+// links to its public /jobs/:id page.
+app.get('/jobs.rss', async (req, res, next) => {
+  try {
+    const jobs = await dbAll(`SELECT id, title, description, location, payout, pricing_mode, workers_needed, created_at
+                              FROM jobs WHERE status = 'open' ORDER BY created_at DESC LIMIT 100`);
+    const items = jobs.map((j) => {
+      const link = 'https://dottodotdollars.com/jobs/' + encodeURIComponent(j.id);
+      const pay = j.pricing_mode === 'open_bid' ? 'Open to bids'
+        : '$' + (Number(j.payout || 0) / 100).toFixed(2).replace(/\.00$/, '');
+      const meta = [pay, j.location, Number(j.workers_needed) > 1 ? 'needs ' + Number(j.workers_needed) + ' workers' : '']
+        .filter(Boolean).join(' · ');
+      const desc = meta + ' — ' + String(j.description || '').slice(0, 500);
+      const pub = new Date(j.created_at);
+      return '    <item>\n'
+        + '      <title>' + escapeHtml(j.title) + '</title>\n'
+        + '      <link>' + escapeHtml(link) + '</link>\n'
+        + '      <guid isPermaLink="true">' + escapeHtml(link) + '</guid>\n'
+        + (isNaN(pub) ? '' : '      <pubDate>' + pub.toUTCString() + '</pubDate>\n')
+        + '      <description>' + escapeHtml(desc) + '</description>\n'
+        + '    </item>';
+    }).join('\n');
+    const xml = '<?xml version="1.0" encoding="UTF-8"?>\n'
+      + '<rss version="2.0"><channel>\n'
+      + '    <title>Triple Thumbs Up Mindset — open jobs</title>\n'
+      + '    <link>https://dottodotdollars.com/</link>\n'
+      + '    <description>Triple Thumbs Up Mindset — a community commons. Connecting the dots to dots to see the big picture. Everything else is up to you to discover on your way here.</description>\n'
+      + (items ? items + '\n' : '')
+      + '</channel></rss>\n';
+    res.type('application/rss+xml').send(xml);
+  } catch (e) { next(e); }
+});
+app.get('/sitemap.xml', async (req, res, next) => {
+  try {
+    const fs = require('fs');
+    const base = fs.readFileSync(path.join(__dirname, 'sitemap.xml'), 'utf8');
+    const openJobs = await dbAll(`SELECT id, created_at FROM jobs WHERE status = 'open' ORDER BY created_at DESC LIMIT 500`);
+    const extra = openJobs.map((j) =>
+      '  <url><loc>https://dottodotdollars.com/jobs/' + encodeURIComponent(j.id) +
+      '</loc><lastmod>' + String(j.created_at).slice(0, 10) + '</lastmod></url>').join('\n');
+    res.type('application/xml').send(base.replace('</urlset>', (extra ? extra + '\n' : '') + '</urlset>'));
+  } catch (e) { next(e); }
+});
 app.get('/robots.txt', (req, res) => res.sendFile(path.join(__dirname, 'robots.txt')));
 
 // Agent discovery: llms.txt + A2A-style agent card, so AI agents (and the

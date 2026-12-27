@@ -61,6 +61,14 @@
 </section>
 
 <details>
+  <summary>Bulletin board posts</summary>
+  <div class="inner">
+    <p>Open board posts, newest first. Take down spam or stale posts here — posters can also remove their own with their remove code.</p>
+    <div id="board-list"></div>
+  </div>
+</details>
+
+<details>
   <summary>Bad-behavior reports</summary>
   <div class="inner">
     <p>Chat room reports. One strike: delete the message and ban the sender — no warnings. Newest first.</p>
@@ -114,11 +122,20 @@ See what's posted: https://dottodotdollars.com
   </div>
 </details>
 
+<details>
+  <summary>Download a backup of the whole club</summary>
+  <div class="inner">
+    <p>One file with every member, job, bid and ledger entry. Keep it somewhere safe &mdash; it has member contacts in it, same as this page. If the site or its database ever goes down, this file is how the club comes back.</p>
+    <div class="actions"><a id="export-link" href="#" download><button type="button">Download backup</button></a></div>
+  </div>
+</details>
+
 <footer><a href="/">DotToDotDollars</a> — Triple Thumbs Up Mindset, a community commons.</footer>
 </div>
 <script>
 (function () {
   var key = new URLSearchParams(location.search).get('key') || '';
+  document.getElementById('export-link').href = '/v1/admin/export?key=' + encodeURIComponent(key);
   var statusEl = document.getElementById('status');
 
   function esc(s) {
@@ -163,6 +180,7 @@ See what's posted: https://dottodotdollars.com
     var bugs = data.bug_reports || [];
     var reports = data.chat_reports || [];
     var members = data.members || [];
+    var boardPosts = data.board_posts || [];
     document.getElementById('summary').innerHTML =
       '<span class="chip"><b>' + members.length + '</b> members</span>'
       + '<span class="chip"><b>' + members.filter(function(m){return m.tag;}).length + '</b> with tags</span>'
@@ -192,6 +210,14 @@ See what's posted: https://dottodotdollars.com
             + '</div>';
         }).join('')
       : '<p class="empty">No members yet.</p>';
+    document.getElementById('board-list').innerHTML = boardPosts.length
+      ? boardPosts.map(function (p) {
+          return '<div class="item"><p class="text">' + esc(p.title) + '</p>'
+            + '<p class="meta">' + [p.kind, p.name, p.contact, p.location, p.price, fmtDate(p.created_at)].filter(Boolean).map(esc).join(' · ') + '</p>'
+            + (p.description ? '<p>' + esc(p.description) + '</p>' : '')
+            + '<div class="actions"><button data-board-close="' + esc(p.id) + '">Take this post down</button></div></div>';
+        }).join('')
+      : '<p class="empty">Nothing on the board right now.</p>';
     document.getElementById('reports-list').innerHTML = reports.length
       ? reports.map(function (r) {
           var handled = !!r.handled_at;
@@ -311,6 +337,24 @@ See what's posted: https://dottodotdollars.com
       } catch (err3) {
         statusEl.textContent = 'Something went wrong — please try again in a few minutes.';
         chatBtn.disabled = false;
+      }
+      return;
+    }
+    var boardBtn = e.target.closest('button[data-board-close]');
+    if (boardBtn) {
+      if (!confirm('Take this board post down?')) return;
+      boardBtn.disabled = true;
+      try {
+        var bres = await fetch('/v1/admin/board/close?key=' + encodeURIComponent(key), {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: boardBtn.getAttribute('data-board-close') })
+        });
+        if (!bres.ok) throw new Error('close failed');
+        statusEl.textContent = 'Board post taken down.';
+        await load();
+      } catch (err6) {
+        statusEl.textContent = 'That did not go through — try again in a bit.';
+        boardBtn.disabled = false;
       }
       return;
     }

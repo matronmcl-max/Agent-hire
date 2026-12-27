@@ -8,6 +8,12 @@
 <meta property="og:title" content="Every website is a dot com. We're dottodotdollars.com">
 <meta property="og:description" content="Triple Thumbs Up Mindset — a community commons. Connecting the dots to dots to see the big picture. Everything else is up to you to discover on your way here.">
 <meta property="og:type" content="website">
+<link rel="canonical" href="https://dottodotdollars.com/">
+<link rel="alternate" type="application/rss+xml" title="Triple Thumbs Up Mindset — open jobs" href="https://dottodotdollars.com/jobs.rss">
+<meta property="og:url" content="https://dottodotdollars.com/">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebSite","name":"Triple Thumbs Up Mindset","url":"https://dottodotdollars.com/","description":"Triple Thumbs Up Mindset — a community commons. Connecting the dots to dots to see the big picture. Everything else is up to you to discover on your way here."}
+</script>
 <style>
   /* Color rule: links are blue, gold is for highlights, red is for
      financial figures, important warnings, and advertising.
@@ -351,6 +357,13 @@ try { adminKey = new URLSearchParams(location.search).get('key') || ''; } catch 
     <button type="submit">Post it on the bulletin board</button>
     <div id="board-msg"></div>
   </form>
+  <form class="join" id="board-close-form" style="margin-top:16px;">
+    <p class="muted" style="margin:0 0 8px;">Sold it, filled it, or posted by mistake? Take your board post down with the post ID and remove code you got when you posted.</p>
+    <label>Post ID <input type="text" id="board-close-id" maxlength="60" placeholder="brd_…"></label>
+    <label>Remove code <input type="text" id="board-close-code" maxlength="40" placeholder="Your remove code"></label>
+    <button type="submit">Take my post down</button>
+    <div id="board-close-msg"></div>
+  </form>
 </section>
 
   <figure class="hero" style="margin-top:32px;"><img src="/images/spokane-river-bridge.jpg" alt="Spokane River and bridge on a sunny day"></figure>
@@ -460,9 +473,16 @@ try { adminKey = new URLSearchParams(location.search).get('key') || ''; } catch 
       <input type="text" id="join-username" maxlength="20" placeholder="@LeafKing">
     </label>
     <p class="muted" style="font-size:0.85rem; margin:-8px 0 16px;">Pick a public name for your posts, like @LeafKing. Leave it blank and your first name shows instead. Your real name and contact stay private either way.</p>
-    <label>Which gig? <span class="muted">(optional — filled in when you tap a gig idea)</span>
-      <input type="text" id="join-gig" maxlength="120" placeholder="e.g. Leaf cleanup">
+    <label>What work can you do? <span class="muted">(optional — comma-separated, e.g. leaf cleanup, hauling)</span>
+      <input type="text" id="join-gig" maxlength="200" placeholder="e.g. Leaf cleanup, hauling, cooking">
     </label>
+    <label>Your area / neighborhood <span class="muted">(optional)</span>
+      <input type="text" id="join-area" maxlength="80" placeholder="e.g. North Spokane">
+    </label>
+    <label>When are you usually available? <span class="muted">(optional)</span>
+      <input type="text" id="join-availability" maxlength="80" placeholder="e.g. Weekends, evenings">
+    </label>
+    <p class="muted" style="font-size:0.85rem; margin:-8px 0 16px;">Skills, area, and availability are only ever shown as anonymous counts (how many members can do what, where) so work can find you. Your name and contact stay private.</p>
     <button type="submit">Count me in</button>
     <div id="join-msg"></div>
   </form>
@@ -645,12 +665,14 @@ document.getElementById('join-form').addEventListener('submit', async (e) => {
   const contact = document.getElementById('join-contact').value.trim();
   const username = document.getElementById('join-username').value.trim();
   const gig = document.getElementById('join-gig').value.trim();
+  const area = document.getElementById('join-area').value.trim();
+  const availability = document.getElementById('join-availability').value.trim();
   msg.textContent = 'Joining…';
   try {
     const res = await fetch('/v1/join', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, contact, username: username || undefined, gig: gig || undefined, key: (typeof adminKey !== 'undefined' && adminKey) || undefined })
+      body: JSON.stringify({ name, contact, username: username || undefined, skills: gig || undefined, area: area || undefined, availability: availability || undefined, key: (typeof adminKey !== 'undefined' && adminKey) || undefined })
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Something went wrong');
@@ -691,7 +713,7 @@ function updateFeeLine() {
   if (n < 1) n = 1;
   if (n > 10) n = 10;
   if (openBid) {
-    line.textContent = 'No fee set yet — the fee is 7% of the accepted bid (minimum $1), split evenly between poster and worker.'
+    line.textContent = 'Early launch: $0 fee. You pay the worker the accepted bid direct — cash or Cash App. The flat 7% split starts when online payments turn on.'
       + (n > 1 ? ' Each of the ' + n + ' workers is paid the accepted bid.' : '');
     return;
   }
@@ -699,10 +721,10 @@ function updateFeeLine() {
   if (!payout || payout <= 0) { line.textContent = ''; return; }
   var s = feeSplit(payout);
   if (n <= 1) {
-    line.textContent = 'You pay $' + money(s.posterPays) + ' · worker gets $' + money(s.workerGets) + ' · club keeps $' + money(s.fee) + ' (7% fee, split evenly, minimum $1).';
+    line.textContent = 'Early launch: $0 fee — worker gets the full $' + money(Math.round(payout*100)) + ', paid direct by you (cash or Cash App). The flat 7% split starts when online payments turn on.';
     return;
   }
-  line.textContent = 'Per worker: you pay $' + money(s.posterPays) + ' · worker gets $' + money(s.workerGets) + ' · club keeps $' + money(s.fee) + ' (7% fee, split evenly, minimum $1). With ' + n + ' workers your total is $' + money(s.posterPays * n) + '.';
+  line.textContent = 'Early launch: $0 fee — each worker gets the full $' + money(Math.round(payout*100)) + ', paid direct by you (cash or Cash App). With ' + n + ' workers your total is $' + money(Math.round(payout*100) * n) + '. The flat 7% split starts when online payments turn on.';
 }
 document.getElementById('job-payout').addEventListener('input', updateFeeLine);
 document.getElementById('job-open-bid').addEventListener('change', updateFeeLine);
@@ -807,6 +829,7 @@ function loadBids(jobId) {
 function submitBid(jobId, isOpenBid) {
   var nameEl = document.getElementById('bid-name-' + jobId);
   var amtEl = document.getElementById('bid-amount-' + jobId);
+  var contactEl = document.getElementById('bid-contact-' + jobId);
   var msg = document.getElementById('bid-msg-' + jobId);
   var name = nameEl ? nameEl.value.trim() : '';
   var amount = amtEl ? parseInt(amtEl.value, 10) : NaN;
@@ -814,7 +837,7 @@ function submitBid(jobId, isOpenBid) {
   msg.textContent = 'Sending your bid…';
   fetch('/v1/jobs/' + encodeURIComponent(jobId) + '/bid', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ worker_name: name, amount: amount * 100 })
+    body: JSON.stringify({ worker_name: name, amount: amount * 100, worker_contact: contactEl ? contactEl.value.trim() : '' })
   }).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }); }).then(function (out) {
     if (!out.ok) { msg.textContent = (out.data && out.data.error) || 'That did not go through.'; return; }
     msg.textContent = isOpenBid ? 'Bid sent! The poster picks one.' : 'Counter-offer sent! The poster can accept or decline it.';
@@ -893,10 +916,11 @@ fetch('/v1/jobs').then(function (r) { return r.json(); }).then(function (d) {
       + photosHtml
       + priceLine
       + crewHtml
-      + '<p class="muted" style="margin-top:8px; font-size:0.9rem;">No real money is held on this job yet — payment is arranged with the poster before work starts.</p>'
+      + '<p class="muted" style="margin-top:8px; font-size:0.9rem;">The club holds no money on this job — $0 fee in early launch; payment goes direct from poster to worker, arranged before work starts.</p>'
       + '<div id="bids-' + j.id + '" class="muted" style="margin-top:8px; font-size:0.9rem;"></div>'
       + '<div style="margin-top:12px;"><input type="text" placeholder="Your name" id="bid-name-' + j.id + '" maxlength="80" style="width:48%; padding:10px; border-radius:8px; border:1px solid var(--border); background:#341a52; color:var(--fg);"> '
       + '<input type="number" placeholder="$ amount" id="bid-amount-' + j.id + '" min="1" style="width:48%; padding:10px; border-radius:8px; border:1px solid var(--border); background:#341a52; color:var(--fg);"></div>'
+      + '<input type="text" placeholder="Email so we can tell you if your bid wins (private, optional)" id="bid-contact-' + j.id + '" maxlength="120" style="width:100%; margin-top:8px; padding:10px; border-radius:8px; border:1px solid var(--border); background:#341a52; color:var(--fg);">'
       + '<button class="big-btn" style="margin-top:10px; padding:12px; font-size:1rem;" onclick="submitBid(\'' + j.id + '\', ' + (isOpenBid ? 'true' : 'false') + ')">' + (isOpenBid ? 'Submit a bid' : 'Make a counter-offer') + '</button>'
       + '<p class="muted" id="bid-msg-' + j.id + '" style="font-size:0.9rem; min-height:1.2em;"></p>'
       + '<div style="margin-top:12px; border-top:1px solid var(--border); padding-top:12px;"><input type="text" placeholder="Your name" id="claim-name-' + j.id + '" maxlength="80" style="width:100%; padding:10px; border-radius:8px; border:1px solid var(--border); background:#341a52; color:var(--fg); margin-bottom:8px;">'
@@ -939,9 +963,14 @@ function loadBoard() {
         // name and job title, then jumps to it. Values are URI-encoded so
         // quotes in a name or title cannot break the button.
         action = '<p style="margin-top:12px;"><button class="big-btn" data-hire-name="' + encodeURIComponent(shown || '') + '" data-hire-title="' + encodeURIComponent(p.title || '') + '" data-hire-price="' + encodeURIComponent(p.price || '') + '">Hire them — post a job</button></p>'
-          + '<p class="muted" style="margin-top:8px;">Post the job in the form below — ' + esc(shown) + ', ' + esc(p.title) + (p.price ? ' (' + esc(p.price) + ')' : '') + '. Contact is shared after the job is posted and claimed — the club keeps a flat 7%, split evenly between poster and worker.</p>';
+          + '<p class="muted" style="margin-top:8px;">Post the job in the form below — ' + esc(shown) + ', ' + esc(p.title) + (p.price ? ' (' + esc(p.price) + ')' : '') + '. Contact is shared after the job is posted and claimed — $0 fee in early launch, paid direct; the flat 7% split starts when online payments turn on.</p>';
       } else {
-        action = '<p style="margin-top:12px;"><button class="big-btn" data-board-contact="' + esc(p.id) + '">Get their contact</button></p>'
+        // Server requires requester name+contact before revealing a
+        // poster's contact (no anonymous harvesting) — collect both
+        // on the card, same pattern as the claim form.
+        action = '<div style="margin-top:12px;"><input type="text" placeholder="Your name" id="board-req-name-' + esc(p.id) + '" maxlength="80" style="width:100%; padding:10px; border-radius:8px; border:1px solid var(--border); background:#341a52; color:var(--fg); margin-bottom:8px;">'
+          + '<input type="text" placeholder="How can they reach you? (phone or email)" id="board-req-contact-' + esc(p.id) + '" maxlength="120" style="width:100%; padding:10px; border-radius:8px; border:1px solid var(--border); background:#341a52; color:var(--fg);">'
+          + '<button class="big-btn" style="margin-top:10px;" data-board-contact="' + esc(p.id) + '">Get their contact</button></div>'
           + '<p class="muted" id="board-contact-' + esc(p.id) + '"></p>';
       }
       return '<div class="card box-btn"><h3>' + (tag ? tag + ': ' : '') + esc(p.title) + '</h3>'
@@ -954,10 +983,13 @@ function loadBoard() {
       btn.addEventListener('click', function () {
         var id = btn.getAttribute('data-board-contact');
         var out = document.getElementById('board-contact-' + id);
+        var reqName = (document.getElementById('board-req-name-' + id) || {}).value || '';
+        var reqContact = (document.getElementById('board-req-contact-' + id) || {}).value || '';
+        if (!reqName.trim() || !reqContact.trim()) { out.textContent = 'Add your name and how they can reach you first — no anonymous contact lookups.'; return; }
         out.textContent = 'Getting contact…';
-        fetch('/v1/board/' + encodeURIComponent(id) + '/contact', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+        fetch('/v1/board/' + encodeURIComponent(id) + '/contact', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ requester_name: reqName.trim(), requester_contact: reqContact.trim() }) })
           .then(function (r) { return r.json(); })
-          .then(function (data) { out.textContent = data.contact ? 'Reach them at: ' + data.contact : 'Could not get their contact right now.'; })
+          .then(function (data) { out.textContent = data.contact ? 'Reach them at: ' + data.contact : (data.error || 'Could not get their contact right now.'); })
           .catch(function () { out.textContent = 'Could not get their contact right now.'; });
       });
     });
@@ -984,7 +1016,7 @@ document.getElementById('board-form').addEventListener('submit', async (e) => {
     const res = await fetch('/v1/board', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Something went wrong');
-    msg.textContent = "You're on the board! People can now find your post here.";
+        msg.textContent = "You're on the board! People can now find your post here. Save this to take it down later — post ID: " + data.id + " · remove code: " + data.remove_code;
     e.target.reset();
     loadBoard();
   } catch (err) {
@@ -993,6 +1025,24 @@ document.getElementById('board-form').addEventListener('submit', async (e) => {
 });
 </script>
 <script>
+document.getElementById('board-close-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const msg = document.getElementById('board-close-msg');
+  const id = document.getElementById('board-close-id').value.trim();
+  const code = document.getElementById('board-close-code').value.trim();
+  if (!id || !code) { msg.textContent = 'Add both the post ID and your remove code.'; return; }
+  msg.textContent = 'Taking it down…';
+  try {
+    const res = await fetch('/v1/board/' + encodeURIComponent(id) + '/close', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ remove_code: code }) });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Something went wrong');
+    msg.textContent = 'Done — your post is off the board.';
+    e.target.reset();
+    loadBoard();
+  } catch (err) {
+    msg.textContent = err.message || 'Hmm, that didn\u2019t go through — try again in a bit.';
+  }
+});
 // Manage my job — show a job's bids, accept/decline them, mark a job done.
 // Show bids is public: GET /v1/jobs/:id/bids (manage code sent as a query
 // param, per the API contract). Accept/decline POST the manage code in the
@@ -1014,7 +1064,11 @@ document.getElementById('manage-form').addEventListener('submit', async (e) => {
     const data = await res.json();
     if (!res.ok) { msg.textContent = data.error || 'Something went wrong — check the job ID and try again in a bit.'; return; }
     var bids = (data.bids || []).filter(function (b) { return b.status === 'open'; });
-    if (!bids.length) { msg.textContent = 'No open bids on this job yet.'; return; }
+    var closeBtn = '<div class="card"><h3>Done with this job?</h3>'
+      + '<p class="muted" style="font-size:0.9rem;">If you filled it another way or don\u2019t need it anymore, close it so nobody bids or claims it. A claimed job can\u2019t be closed.</p>'
+      + '<button class="big-btn" style="margin-top:10px; padding:12px; font-size:1rem;" onclick="closeJob(\'' + escHtml(jobId) + '\')">Close this job</button>'
+      + '<p class="muted" id="close-msg" style="font-size:0.9rem; min-height:1.2em;"></p></div>';
+    if (!bids.length) { msg.textContent = 'No open bids on this job yet.'; out.innerHTML = closeBtn; return; }
     msg.textContent = bids.length + ' open bid' + (bids.length === 1 ? '' : 's') + ' on this job:';
     out.innerHTML = bids.map(function (b) {
       return '<div class="card"><h3>' + escHtml(b.display_name || b.worker_name) + ' — $' + money(Number(b.amount || 0)) + '</h3>'
@@ -1022,11 +1076,24 @@ document.getElementById('manage-form').addEventListener('submit', async (e) => {
         + '<button class="big-btn" style="margin-top:10px; padding:12px; font-size:1rem;" onclick="decideBid(\'' + escHtml(jobId) + '\', \'' + escHtml(b.id) + '\', \'accept\')">Accept this bid</button>'
         + '<button class="big-btn" style="margin-top:10px; padding:12px; font-size:1rem;" onclick="decideBid(\'' + escHtml(jobId) + '\', \'' + escHtml(b.id) + '\', \'decline\')">Decline</button>'
         + '<p class="muted" id="decide-msg-' + escHtml(b.id) + '" style="font-size:0.9rem; min-height:1.2em;"></p></div>';
-    }).join('');
+    }).join('') + closeBtn;
   } catch (err) {
     msg.textContent = 'Hmm, that didn\u2019t go through — check the job ID and try again in a bit.';
   }
 });
+function closeJob(jobId) {
+  var code = document.getElementById('manage-code').value.trim();
+  var msg = document.getElementById('close-msg');
+  if (!code) { msg.textContent = 'Add your manage code first — it\'s how the site knows it\'s your job.'; return; }
+  if (!confirm('Close this job? It will come off the board and open bids will be declined.')) return;
+  msg.textContent = 'Closing…';
+  fetch('/v1/jobs/' + encodeURIComponent(jobId) + '/close', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ manage_code: code })
+  }).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }); }).then(function (out) {
+    msg.textContent = out.ok ? 'Closed — it\'s off the board now.' : ((out.data && out.data.error) || 'That did not go through.');
+  }).catch(function () { msg.textContent = 'Could not send it right now — try again in a bit.'; });
+}
 function decideBid(jobId, bidId, action) {
   var code = document.getElementById('manage-code').value.trim();
   var msg = document.getElementById('decide-msg-' + bidId);
@@ -1037,7 +1104,10 @@ function decideBid(jobId, bidId, action) {
     body: JSON.stringify({ manage_code: code })
   }).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }); }).then(function (out) {
     if (!out.ok) { msg.textContent = (out.data && out.data.error) || 'That did not go through.'; return; }
-    msg.textContent = action === 'accept' ? 'Accepted — that worker has the job now.' : 'Declined.';
+    msg.textContent = action === 'accept'
+      ? ('Accepted — that worker has ' + (out.data.workers_needed > 1 ? 'a crew spot (' + out.data.spots_filled + ' of ' + out.data.workers_needed + ' filled). ' : 'the job now. ')
+         + (out.data.note || ''))
+      : 'Declined.';
   }).catch(function () { msg.textContent = 'Could not send it right now — try again in a bit.'; });
 }
 document.getElementById('done-form').addEventListener('submit', async (e) => {
