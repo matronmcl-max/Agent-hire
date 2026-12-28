@@ -1196,7 +1196,21 @@ app.post('/v1/board', rateLimit('board'), async (req, res, next) => {
     // 'need' (Dec 2026): asking for necessities — groceries, diapers,
     // a ride, a meal. Contact on tap, like sell/buy/other. Seeking-work
     // contact rules do NOT change: seeking stays hire-through-job-flow.
-    const kinds = ['seeking', 'sell', 'buy', 'need', 'other'];
+    // Apprenticeships (Dec 27, 2026, Mat's idea): two directions on the
+    // same board — 'seeking-apprenticeship' (wants to learn beside an
+    // entrepreneur) and 'seeking-apprentice' (entrepreneur wants an
+    // apprentice). An apprenticeship is a learning relationship the two
+    // sides arrange direct, not a claimable job, so contact is on tap
+    // behind the requester-identity gate like sell/buy/need. The guard
+    // against unpaid exploitation is explicit terms: both kinds REQUIRE
+    // the price field to state the pay/learning split plainly (e.g.
+    // "$15 an hour while learning" or "unpaid learning only, 4 hrs a
+    // week, no production work") and a description of the work/learning.
+    const kinds = ['seeking', 'sell', 'buy', 'need', 'other', 'seeking-apprenticeship', 'seeking-apprentice'];
+    if ((kind === 'seeking-apprenticeship' || kind === 'seeking-apprentice') &&
+        (!String(description).trim() || !String(price).trim())) {
+      return res.status(400).json({ error: 'Apprenticeship posts must state the work and learning (description) and the pay/learning terms plainly (price) — for example "$15 an hour while learning" or "unpaid learning only, 4 hours a week, no production work".' });
+    }
     const post = { id: uid('brd'), name: String(name).trim().slice(0, 80),
                    kind: kinds.includes(kind) ? kind : 'other',
                    title: String(title).trim().slice(0, 120),
@@ -2319,6 +2333,28 @@ app.post('/v1/bug-reports', rateLimit('bug-reports'), async (req, res, next) => 
   } catch (e) { next(e); }
 });
 
+// Direct messages to Mat (Dec 27 2026, Mat's ask): public form on
+// /message-mat. Stored in the private suggestions inbox under its own
+// category so it lands in Mat's Control Room + email notify, never
+// listed publicly, and Mat's own email/phone are never exposed.
+app.post('/v1/message-mat', rateLimit('message-mat'), async (req, res, next) => {
+  try {
+    const { message, text, name = '', contact = '' } = req.body || {};
+    const body = String(message || text || '').trim();
+    const who = String(name).trim().slice(0, 80);
+    const reply = String(contact).trim().slice(0, 120);
+    if (!body || !who || !reply) {
+      return res.status(400).json({ error: 'name, contact and message are required' });
+    }
+    const row = { id: uid('dm'), text: body.slice(0, 2000), category: 'Message to Mat',
+                  name: who, contact: reply, created_at: now() };
+    await dbRun('INSERT INTO suggestions (id, text, category, name, contact, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+                [row.id, row.text, row.category, row.name, row.contact, row.created_at]);
+    notifyMat('Direct message from the website', `From: ${row.name} (${row.contact})\n\n${row.text}`);
+    res.status(201).json({ ok: true, message_id: row.id });
+  } catch (e) { next(e); }
+});
+
 // ---------- Chat room (Nov 6 2026) ----------
 // One big room, open to anyone — no join required. Visitors post as
 // Guest; a member posts with their @tag plus the contact they joined
@@ -3240,6 +3276,7 @@ app.get('/proof', (req, res) => res.sendFile(path.join(__dirname, 'proof.html'))
 
 // Gig ideas page: all job-suggestion cards, moved off the homepage.
 app.get('/gig-ideas', (req, res) => res.sendFile(path.join(__dirname, 'gig-ideas.html')));
+app.get('/apprenticeships', (req, res) => res.sendFile(path.join(__dirname, 'apprenticeships.html')));
 
 // Service pages (SEO fishing lines)
 app.get('/junk-removal-spokane', (req, res) => res.sendFile(path.join(__dirname, 'junk-removal-spokane.html')));
@@ -3263,6 +3300,7 @@ app.get('/privacy', (req, res) => res.sendFile(path.join(__dirname, 'privacy.htm
 app.get('/symbiote', (req, res) => res.sendFile(path.join(__dirname, 'symbiote.html')));
 app.get('/lesson-1', (req, res) => res.sendFile(path.join(__dirname, 'lesson-1.html')));
 app.get('/suggestions', (req, res) => res.sendFile(path.join(__dirname, 'suggestions.html')));
+app.get('/message-mat', (req, res) => res.sendFile(path.join(__dirname, 'message-mat.html')));
 app.get('/bug-report', (req, res) => res.sendFile(path.join(__dirname, 'bug-report.html')));
 app.get('/chat', (req, res) => res.sendFile(path.join(__dirname, 'chat.html')));
 

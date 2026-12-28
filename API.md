@@ -132,4 +132,4 @@ node server.js   # listens on :3000, stores data in data.db (SQLite)
 ```
 
 ## Legacy endpoints (kept for compatibility, do not use for new work)
-- `POST /v1/seeking`, `GET /v1/seeking`, `POST /v1/seeking/:id/contact`, `POST /v1/trade`, `GET /v1/trade`, `POST /v1/trade/:id/contact` — retired, all return `410` with `use_instead: /v1/board`. Use the single board (`POST /v1/board`, kind seeking/sell/buy/need/other).
+- `POST /v1/seeking`, `GET /v1/seeking`, `POST /v1/seeking/:id/contact`, `POST /v1/trade`, `GET /v1/trade`, `POST /v1/trade/:id/contact` — retired, all return `410` with `use_instead: /v1/board`. Use the single board (`POST /v1/board`, kind seeking/sell/buy/need/other/seeking-apprenticeship/seeking-apprentice; apprenticeship kinds require a description and plain pay/learning terms in `price`).

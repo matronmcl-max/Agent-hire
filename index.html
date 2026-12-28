@@ -321,7 +321,7 @@ try { adminKey = new URLSearchParams(location.search).get('key') || ''; } catch 
   <figure class="hero" style="margin-top:32px;"><img src="/images/spokane-river-rapids.jpg" alt="Spokane River rapids rushing past rocks"></figure>
 <section id="board">
   <h2>Bulletin board</h2>
-  <p class="center muted narrow" style="margin-bottom:24px;">One board for everything — seeking work, for sale, wanted, help with necessities, or anything else. Post it here, and someone who needs it can find you. For sale and wanted posts, someone taps to ask for your contact. Seeking-work posts are different: to hire that person you post a job for them — their contact is shared only after the job is posted and claimed, so the work goes through the club.</p>
+  <p class="center muted narrow" style="margin-bottom:24px;">One board for everything — seeking work, for sale, wanted, help with necessities, entrepreneur apprenticeships (seeking one, or seeking an apprentice — <a href="/apprenticeships">how that works</a>), or anything else. Post it here, and someone who needs it can find you. For sale and wanted posts, someone taps to ask for your contact. Seeking-work posts are different: to hire that person you post a job for them — their contact is shared only after the job is posted and claimed, so the work goes through the club.</p>
   <p class="center narrow" style="font-weight:700;">Don't be afraid to ask for what you need.</p>
   <div id="board-list" class="grid narrow">
     <p class="center muted">Loading the bulletin board…</p>
@@ -333,6 +333,8 @@ try { adminKey = new URLSearchParams(location.search).get('key') || ''; } catch 
     <label>What kind of post is this?
       <select id="board-kind" style="width:100%;padding:12px;border-radius:10px;">
         <option value="seeking">Seeking work</option>
+        <option value="seeking-apprenticeship">Seeking an apprenticeship</option>
+        <option value="seeking-apprentice">Seeking an apprentice</option>
         <option value="need">Need help / necessities</option>
         <option value="sell">For sale</option>
         <option value="buy">Wanted / buying</option>
@@ -617,6 +619,11 @@ try { adminKey = new URLSearchParams(location.search).get('key') || ''; } catch 
   <h2>Suggestions &amp; bug reports</h2>
   <p class="center muted narrow">Found a bug or got an idea? Tell us — it goes straight to Mat and the club, nothing is posted publicly.</p>
   <div class="grid" style="max-width:640px;margin:20px auto;">
+    <a class="card box-btn" href="/message-mat">
+      <h3>✉️ Message Mat</h3>
+      <p>Want to talk to Mat directly? Send him a message — private, straight to him.</p>
+      <p class="go">Message Mat →</p>
+    </a>
     <a class="card box-btn" href="/suggestions">
       <h3>💡 Suggest something</h3>
       <p>An idea for the site — a new feature, a change, something we should do better.</p>
@@ -642,7 +649,7 @@ try { adminKey = new URLSearchParams(location.search).get('key') || ''; } catch 
 <footer>
   DotToDotDollars — the Triple Thumbs Up Mindset project.<br>
   Gratitude · Responsibility · Optimistic Action.<br>
-  <a href="/welcome">Welcome</a> · <a href="/privacy">Your data is safe</a> · <a href="/fairness">Fair-play promise</a><br>
+  <a href="/message-mat">Message Mat</a> · <a href="/welcome">Welcome</a> · <a href="/privacy">Your data is safe</a> · <a href="/fairness">Fair-play promise</a><br>
   <span style="font-size:0.85rem;">This is my first website — built 100% on a phone, using Muse AI, GitHub, and Render. I'm hoping for a job to be posted here that I can take — that's what will get this website off the ground. Please share this site with anyone who might need work done or want work — sharing is welcome and it really helps.</span>
 </footer>
 
@@ -946,7 +953,7 @@ function loadBoard() {
       el.innerHTML = '<p class="center muted">Nothing on the board yet — be the first, with the form below.</p>';
       return;
     }
-    var tags = { seeking: 'SEEKING WORK', need: 'NEED HELP', sell: 'FOR SALE', buy: 'WANTED', other: '' };
+    var tags = { seeking: 'SEEKING WORK', 'seeking-apprenticeship': 'SEEKING AN APPRENTICESHIP', 'seeking-apprentice': 'SEEKING AN APPRENTICE', need: 'NEED HELP', sell: 'FOR SALE', buy: 'WANTED', other: '' };
     el.innerHTML = posts.map(function (p) {
       var esc = function (s) { return String(s || '').replace(/</g, '&lt;'); };
       var tag = tags[p.kind] || '';
@@ -999,6 +1006,23 @@ function loadBoard() {
   });
 }
 loadBoard();
+// Apprenticeship posts must state terms plainly — swap the form hints
+// so the poster writes the work/learning and pay/learning split.
+document.getElementById('board-kind').addEventListener('change', function () {
+  var k = this.value;
+  var desc = document.getElementById('board-desc');
+  var price = document.getElementById('board-price');
+  if (k === 'seeking-apprenticeship') {
+    desc.placeholder = 'What you want to learn, what you can already do, when you are available';
+    price.placeholder = 'Terms, plainly: e.g. Need $15 an hour while learning, or unpaid learning only, 4 hrs a week';
+  } else if (k === 'seeking-apprentice') {
+    desc.placeholder = 'What you are building, what an apprentice would do and learn, hours';
+    price.placeholder = 'Terms, plainly: e.g. $15 an hour while learning, or unpaid learning only, 4 hrs a week, no production work';
+  } else {
+    desc.placeholder = 'What you offer, condition, when you're available';
+    price.placeholder = 'e.g. $15 an hour, or $14';
+  }
+});
 document.getElementById('board-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const msg = document.getElementById('board-msg');
