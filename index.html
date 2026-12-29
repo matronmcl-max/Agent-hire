@@ -44,12 +44,8 @@
   /* Big action buttons: the homepage leads with these. */
   .big-btn { display: block; width: 100%; padding: 18px 20px; margin: 12px 0; background: #222d3a; color: #fff; text-align: center; text-decoration: none; font-size: 1.2rem; font-weight: 700; border-radius: 12px; border: 1px solid #3a4a5f; }
   .big-btn:hover { opacity: 0.9; }
-  /* Button text is white again — the colored-text experiment
-     looked awful on blue. Only advertising stays red. */
-  /* Advertising in nature is red, overriding the green/orange alternation. */
-  .big-btn.txt-red { color: #ff0000; }
   .big-btn.txt-gold { color: #f2c94c; }
-  /* Bridge button, per Mat 2026-11-03: black background, blue text. */
+  /* Bridge button, per Mat Dec 29, 2026: gold background, white text. */
   .big-btn.bridge-btn { background: #f2c94c; color: #ffffff; margin-top: 24px; }
   .bridge-note { text-align: center; color: var(--muted); font-size: 0.9rem; margin: 20px 0 -4px; }
   .btn-grid { display: grid; gap: 12px; max-width: 640px; margin: 0 auto; }
@@ -135,7 +131,7 @@
     <span id="music-label">Music: Off</span>
     <span class="music-switch" aria-hidden="true"><span class="music-knob"></span></span>
   </button>
-  <p class="music-credit">Music: 12 tracks, shuffled — tap to play. <a href="/suggestions">Suggest a playlist</a></p>
+  <p class="music-credit">Music: tap to play. <a href="/suggestions">Suggest a playlist</a></p>
 </div>
 <div id="music-player-wrap" class="music-hidden"><div id="music-player"></div></div>
 <div class="wrap">
@@ -192,16 +188,16 @@ try { adminKey = new URLSearchParams(location.search).get('key') || ''; } catch 
 
 <section id="two-ways" style="border-top:none; padding-top:8px;">
   <h2>Twin engine</h2>
-  <p class="center muted narrow">Two engines powering the same project. One finds the work. The other teaches you while you do it.</p>
+  <p class="center muted narrow">One engine finds the work. The other teaches you while you do it.</p>
   <div class="grid" style="max-width:720px;margin:20px auto;">
     <a class="card box-btn" href="#jobs">
       <h3>💼 Engine one — Find work</h3>
-      <p>The gig site as it is: open jobs, post a job, claim one, get paid direct — however poster and worker agree — when the work is done right.</p>
+      <p>Open jobs, post a job, claim one, get paid direct — however poster and worker agree.</p>
       <p class="go">See the open jobs →</p>
     </a>
     <a class="card box-btn" href="/symbiote">
       <h3>🤝 Engine two — The Symbiote</h3>
-      <p>Learn while you earn: AI finds the task and teaches the skill, you do the work and get paid, and the work teaches the AI. Both sides grow.</p>
+      <p>Learn while you earn. AI teaches the skill, you do the work, both sides grow.</p>
       <p class="go">Run the second engine →</p>
     </a>
   </div>
@@ -210,14 +206,13 @@ try { adminKey = new URLSearchParams(location.search).get('key') || ''; } catch 
 
 <section id="ai-renting">
   <h2>AI Is Hiring. Humans Wanted.</h2>
-  <p class="center narrow">AI assistants can think, plan, and shop — but they can't rake leaves, haul a couch, or fix a fence. They need human hands, and more of them are looking every day. This commons is built for that meeting: <strong>AI finds the work, humans do the work, humans get paid.</strong></p>
-  <p class="center narrow">Want to be contactable when AI comes renting? <strong>Join free below and leave your contact information</strong> — that's how work finds you here. No resume, no interview, no screening you out. Your contact stays private and is only shared when a job is posted or claimed.</p>
+  <p class="center narrow">AI can't rake leaves, haul a couch, or fix a fence. It needs human hands. <strong>AI finds the work, humans do the work, humans get paid.</strong></p>
+  <p class="center narrow">Join free and leave your contact — that's how work finds you. No resume, no interview. Your contact stays private until a job is posted or claimed.</p>
   <p class="center"><a class="big-btn" href="#join">Leave your contact — join free</a></p>
 </section>
 
 <section id="walkthrough">
-  <h2>How It Works (4 Simple Steps)</h2>
-  <p class="center muted narrow">First time here? Here is the whole flow from start to cash in hand.</p>
+  <h2>How It Works</h2>
   <div class="grid" style="max-width:720px;margin:20px auto;">
     <div class="card">
       <div class="step-num">1. Join Free</div>
@@ -246,22 +241,21 @@ try { adminKey = new URLSearchParams(location.search).get('key') || ''; } catch 
     <p class="bridge-note">Just for fun — separate from the gig site</p>
     <a class="big-btn bridge-btn" href="/bridge">Play bridge</a>
   </div>
-  <p class="center muted narrow" style="margin-top:20px;">Membership costs nothing. <span class="gold">No resumes, no interviews</span> — show up and do good work.</p>
-  <p class="center narrow" style="margin-top:12px;">Join now — early members get founding badges when they launch. We promote from within.</p>
+  <p class="center muted narrow" style="margin-top:20px;">Membership is free. <span class="gold">No resumes, no interviews</span> — show up and do good work.</p>
 </section>
 
 <section id="jobs">
   <h2>Open jobs in Spokane right now</h2>
-  <p class="center muted narrow" style="margin-bottom:24px;">These are real jobs posted through the club — not copied from anywhere else. Claim one by joining the club below.</p>
+  <p class="center muted narrow" style="margin-bottom:24px;">Real jobs, posted here. Join below to claim one.</p>
   <div id="jobs-list" class="grid narrow">
     <p class="center muted">Loading open jobs…</p>
   </div>
-  <p class="center" style="margin-top:24px;"><a href="/proof">See completed jobs and the <span class="red">7% fee</span>, out in the open →</a></p>
+  <p class="center" style="margin-top:24px;"><a href="/proof">See completed jobs →</a></p>
 </section>
 
 <section id="manage">
   <h2>Manage my job</h2>
-  <p class="center muted narrow" style="margin-bottom:24px;">Posted a job here? Put in its job ID to see the bids on it. The job ID was shown when you posted.</p>
+  <p class="center muted narrow" style="margin-bottom:24px;">Posted a job? Enter its job ID to see bids.</p>
   <form class="join" id="manage-form" style="margin-bottom:24px;">
     <label>Job ID
       <input type="text" id="manage-job-id" required maxlength="40" placeholder="e.g. job_abc123">
@@ -274,7 +268,7 @@ try { adminKey = new URLSearchParams(location.search).get('key') || ''; } catch 
   </form>
   <div id="manage-bids" class="grid narrow"></div>
   <form class="join" id="done-form" style="margin-top:24px;">
-    <p class="center" style="margin-bottom:16px;"><strong>Mark a job done</strong><br><span class="muted">If you claimed a job and finished it, put in the job ID, your name, and the claim code you got when you claimed it.</span></p>
+    <p class="center" style="margin-bottom:16px;"><strong>Mark a job done</strong><br><span class="muted">Claimed and finished a job? Enter the job ID, your name, and your claim code.</span></p>
     <label>Job ID
       <input type="text" id="done-job-id" required maxlength="40" placeholder="e.g. job_abc123">
     </label>
@@ -288,7 +282,7 @@ try { adminKey = new URLSearchParams(location.search).get('key') || ''; } catch 
     <div id="done-msg"></div>
   </form>
   <form class="join" id="start-form" style="margin-top:24px;">
-    <p class="center" style="margin-bottom:16px;"><strong>Start a job — both sides confirm</strong><br><span class="muted">Met in person and swapped codes? Each side enters the <em>other</em> side's code — the poster enters the worker's claim code, the worker enters the poster's manage code. Each on your own time, however you meet. When both codes are in, the job is started.</span></p>
+    <p class="center" style="margin-bottom:16px;"><strong>Start a job — both sides confirm</strong><br><span class="muted">Each side enters the <em>other</em> side's code. When both are in, the job is started.</span></p>
     <label>Job ID
       <input type="text" id="start-job-id" required maxlength="40" placeholder="e.g. job_abc123">
     </label>
@@ -298,7 +292,7 @@ try { adminKey = new URLSearchParams(location.search).get('key') || ''; } catch 
         <option value="worker">The worker — I enter the poster's manage code</option>
       </select>
     </label>
-    <label>Your name <span class="muted">(only needed if this is a crew job — the name you claimed it with, so we mark the right spot)</span>
+    <label>Your name <span class="muted">(crew jobs only)</span>
       <input type="text" id="start-name" maxlength="80" placeholder="The name you claimed it with (crew jobs only)">
     </label>
     <label>The other side's code
@@ -309,10 +303,9 @@ try { adminKey = new URLSearchParams(location.search).get('key') || ''; } catch 
   </form>
 </section>
 
-  <figure class="hero" style="margin-top:32px;"><img src="/images/spokane-river-rapids.jpg" alt="Spokane River rapids rushing past rocks"></figure>
 <section id="board">
   <h2>Bulletin board</h2>
-  <p class="center muted narrow" style="margin-bottom:24px;">One board for everything — seeking work, for sale, wanted, help with necessities, entrepreneur apprenticeships (seeking one, or seeking an apprentice — <a href="/apprenticeships">how that works</a>), or anything else. Post it here, and someone who needs it can find you. For sale and wanted posts, someone taps to ask for your contact. Seeking-work posts are different: to hire that person you post a job for them — their contact is shared only after the job is posted and claimed, so the work goes through the club.</p>
+  <p class="center muted narrow" style="margin-bottom:24px;">Seeking work, for sale, wanted, help with necessities, <a href="/apprenticeships">apprenticeships</a> — post it here. Contact stays private: shared on tap for sale/wanted, and for seeking-work only after a job is posted and claimed.</p>
   <p class="center narrow" style="font-weight:700;">Don't be afraid to ask for what you need.</p>
   <div id="board-list" class="grid narrow">
     <p class="center muted">Loading the bulletin board…</p>
@@ -344,14 +337,14 @@ try { adminKey = new URLSearchParams(location.search).get('key') || ''; } catch 
     <label>Area <span class="muted">(optional)</span>
       <input type="text" id="board-location" maxlength="120" placeholder="e.g. Spokane">
     </label>
-    <label>How do we reach you? <span class="muted">(phone or email — for sale / wanted posts it's shared on tap; for seeking-work posts it's shared only after someone posts a job for you and you claim it)</span>
+    <label>How do we reach you? <span class="muted">(phone or email, kept private)</span>
       <input type="text" id="board-contact" required maxlength="120" placeholder="Phone or email">
     </label>
     <button type="submit">Post it on the bulletin board</button>
     <div id="board-msg"></div>
   </form>
   <form class="join" id="board-close-form" style="margin-top:16px;">
-    <p class="muted" style="margin:0 0 8px;">Sold it, filled it, or posted by mistake? Take your board post down with the post ID and remove code you got when you posted.</p>
+    <p class="muted" style="margin:0 0 8px;">Take your post down with its post ID and remove code.</p>
     <label>Post ID <input type="text" id="board-close-id" maxlength="60" placeholder="brd_…"></label>
     <label>Remove code <input type="text" id="board-close-code" maxlength="40" placeholder="Your remove code"></label>
     <button type="submit">Take my post down</button>
@@ -359,16 +352,9 @@ try { adminKey = new URLSearchParams(location.search).get('key') || ''; } catch 
   </form>
 </section>
 
-  <figure class="hero" style="margin-top:32px;"><img src="/images/spokane-river-bridge.jpg" alt="Spokane River and bridge on a sunny day"></figure>
 <section id="buyers">
   <h2>Need work done in Spokane?</h2>
-  <p class="center muted narrow" style="margin-bottom:24px;">Post the job. A local club member does it. You only pay when it's done right — and it's free to use while we set up payments.</p>
-  <ol class="narrow muted" style="margin-bottom:24px; padding-left:20px;">
-    <li><strong style="color:var(--fg);">Post it</strong> — tell us what you need and what you'll pay, or leave it open to bids and let workers name their price. No money is held yet.</li>
-    <li><strong style="color:var(--fg);">A member claims it</strong> — someone from the club claims the job and you agree on the details.</li>
-    <li><strong style="color:var(--fg);">Both sides confirm the start</strong> — when you meet, you swap codes and each confirm on the site, so everyone knows the work has actually begun.</li>
-    <li><strong style="color:var(--fg);">You approve, then you pay them</strong> — check the work. If it's right, you pay them direct — however you both agree, until the payment rail is live. The club keeps a flat <span class="red">7%</span> once payments go through the site, split evenly between poster and worker — out in the open, no hidden cuts. While the rail is being set up, that fee is $0.</li>
-  </ol>
+  <p class="center muted narrow" style="margin-bottom:24px;">Post the job. A local member does it. Pay only when it's done right.</p>
   <form class="join" id="job-form" style="margin-bottom:24px;">
     <label>What needs doing?
       <input type="text" id="job-title" required maxlength="120" placeholder="e.g. Rake my leaves, front and back yard">
@@ -381,73 +367,61 @@ try { adminKey = new URLSearchParams(location.search).get('key') || ''; } catch 
     </label>
     <p id="job-fee-line" class="muted" style="font-size:0.95rem; margin:-8px 0 16px;"></p>
     <label style="font-size:0.95rem;"><input type="checkbox" id="job-open-bid" style="width:auto;"> Leave it open to bids — workers name their price, you pick one</label>
-    <label>How many workers do you need? <span class="muted">(1–10 — most jobs need 1; moving, yard cleanups and hauling often need a crew — each worker claims one spot and gets the posted pay)</span>
+    <label>How many workers? <span class="muted">(1–10; each claims a spot and gets the posted pay)</span>
       <input type="number" id="job-workers" min="1" max="10" value="1">
     </label>
     <label>Where? <span class="muted">(optional)</span>
       <input type="text" id="job-location" maxlength="120" placeholder="e.g. Spokane, North Side">
     </label>
-    <label>Photos <span class="muted">(optional — up to 3, so workers can see what the job looks like)</span>
+    <label>Photos <span class="muted">(optional, up to 3)</span>
       <input type="file" id="job-photos" accept="image/*" multiple>
     </label>
     <div id="job-photo-preview" style="display:flex; gap:8px; flex-wrap:wrap; margin:-8px 0 16px;"></div>
-    <label>How do we reach you? <span class="muted">(phone or email — only shared with the worker who claims the job)</span>
+    <label>How do we reach you? <span class="muted">(only shared with the worker who claims it)</span>
       <input type="text" id="job-contact" required maxlength="120" placeholder="Phone or email">
     </label>
     <button type="submit">Post this job</button>
     <div id="job-msg"></div>
   </form>
-  <p class="center muted narrow" style="margin-bottom:24px;">No email needed — this posts straight into Open jobs above. Payment is arranged with you before work starts; nothing is held yet.</p>
+  <p class="center muted narrow" style="margin-bottom:24px;">This posts straight into Open jobs above. Agree pay before work starts; the club holds no money.</p>
   <div class="grid">
     <a class="card box-btn" href="/mcp">
       <h3>🤖 I'm building an AI agent</h3>
-      <p>Your agent can post jobs straight through the MCP endpoint.</p>
-      <p class="red" style="margin-top:8px;">Real jobs, real pay — settled direct between poster and worker.</p>
+      <p>Your agent can post real jobs through the MCP endpoint. Pay settles direct.</p>
       <p class="go">Use the MCP endpoint →</p>
     </a>
   </div>
 </section>
 
 <section id="ideas">
-  <h2>Gig Ideas (Examples Only — Not Live Jobs)</h2>
-  <p class="center muted narrow">Not sure what to post or offer? Common Spokane &amp; CdA tasks that need zero special license.</p>
+  <h2>Gig Ideas</h2>
+  <p class="center muted narrow">Examples only — not live jobs. Common tasks, no special license needed.</p>
   <div class="grid">
     <a class="card box-btn" href="/gig-ideas">
       <h3>Yard &amp; Outside</h3>
-      <p>Leaf raking, bagging yard waste, weeding flower beds, shoveling walks, stacking firewood.</p>
+      <p>Leaf raking, weeding, shoveling walks, stacking firewood.</p>
       <p class="go">See yard gig ideas →</p>
     </a>
     <a class="card box-btn" href="/gig-ideas">
       <h3>Heavy Lifting &amp; Hauling</h3>
-      <p>Moving boxes up stairs, loading a U-Haul, sweeping out a garage, hauling old junk to the curb.</p>
+      <p>Moving boxes, loading a truck, hauling junk to the curb.</p>
       <p class="go">See hauling gig ideas →</p>
     </a>
     <a class="card box-btn" href="/gig-ideas">
       <h3>Inside &amp; Handy</h3>
-      <p>Putting together flat-pack shelves, hanging curtains, deep-cleaning a fridge, basic errands on foot or bike.</p>
+      <p>Flat-pack shelves, hanging curtains, cleaning, errands.</p>
       <p class="go">See inside gig ideas →</p>
     </a>
   </div>
 </section>
 
-<section>
-  <figure class="hero" style="margin-top:32px;"><img src="/images/spokane-river-rocks.jpg" alt="Spokane River rapids and rocks, bridge overhead"></figure>
-  <blockquote style="text-align:center; font-style:italic; font-size:1.1rem; max-width:640px; margin:0 auto 20px;">"A specialist's real value is their specialized intelligence — the judgment, know-how, and ways of working that set them apart from everyone else using the same tools."</blockquote>
-  <p class="center muted narrow">We're seeking the people who do this work — when someone who specializes in one of these joins as a member, that service becomes available here.</p>
-</section>
-
-<section>
-  <figure class="hero"><img src="/images/spokane-river-downtown.jpg" alt="Spokane River and downtown Spokane in the sun"></figure>
-  <p class="center muted narrow" style="margin-top:16px;">Local work, local people — right here in Spokane.</p>
-</section>
-
 <section id="chat-room">
   <h2 style="font-size:2rem;">💬 Chat room</h2>
-  <p class="center muted narrow">One big room, open to anyone. Visitors post as Guest, members post with their @tag. Mat moderates it himself — zero tolerance, no warnings, one strike and you're out.</p>
+  <p class="center muted narrow">One room, open to anyone. Mat moderates — zero tolerance, one strike and you're out.</p>
   <div class="grid" style="max-width:640px;margin:20px auto;">
     <a class="card box-btn" href="/chat" style="border:3px solid #f2c94c; background:#5a2f85;">
       <h3 style="font-size:1.4rem;">💬 Join the chat</h3>
-      <p>Talk with the community — work, help, ideas, whatever's on your mind. Be decent, or you're gone.</p>
+      <p>Work, help, ideas. Be decent, or you're gone.</p>
       <p class="go" style="font-size:1.15rem;">Open the chat room →</p>
     </a>
   </div>
@@ -465,8 +439,8 @@ try { adminKey = new URLSearchParams(location.search).get('key') || ''; } catch 
     <label>Username / tag <span class="muted">(optional)</span>
       <input type="text" id="join-username" maxlength="20" placeholder="@LeafKing">
     </label>
-    <p class="muted" style="font-size:0.85rem; margin:-8px 0 16px;">Pick a public name for your posts, like @LeafKing. Leave it blank and your first name shows instead. Your real name and contact stay private either way.</p>
-    <label>What work can you do? <span class="muted">(optional — comma-separated, e.g. leaf cleanup, hauling)</span>
+    <p class="muted" style="font-size:0.85rem; margin:-8px 0 16px;">Public name for your posts. Blank = your first name. Real name and contact stay private.</p>
+    <label>What work can you do? <span class="muted">(optional)</span>
       <input type="text" id="join-gig" maxlength="200" placeholder="e.g. Leaf cleanup, hauling, cooking">
     </label>
     <label>Your area / neighborhood <span class="muted">(optional)</span>
@@ -475,52 +449,43 @@ try { adminKey = new URLSearchParams(location.search).get('key') || ''; } catch 
     <label>When are you usually available? <span class="muted">(optional)</span>
       <input type="text" id="join-availability" maxlength="80" placeholder="e.g. Weekends, evenings">
     </label>
-    <p class="muted" style="font-size:0.85rem; margin:-8px 0 16px;">Skills, area, and availability are only ever shown as anonymous counts (how many members can do what, where) so work can find you. Your name and contact stay private.</p>
-    <p class="muted" style="font-size:0.85rem; margin:-8px 0 16px;">Already a member? Submit this form again with the same contact to add or update your skills, area, and availability — it updates your profile, it doesn't create a second account.</p>
+    <p class="muted" style="font-size:0.85rem; margin:-8px 0 16px;">Skills, area, and availability show only as anonymous counts. Already a member? Submit again with the same contact to update your profile.</p>
     <button type="submit">Count me in</button>
     <div id="join-msg"></div>
   </form>
-  <p class="fine">Your contact stays private — it's never posted publicly.</p>
-  <p class="fine" style="margin-top:8px;">New members get highlighted for their first month — your posts sit at the top, with a New member badge.</p>
+  <p class="fine">Your contact stays private. New members get a badge for their first month.</p>
   <p class="center" style="margin-top:16px;"><a href="/welcome">New here? Take the 1-minute welcome walkthrough →</a></p>
 </section>
 
-  <figure class="hero" style="margin-top:16px;"><img src="/images/spokane-river-bridge-railing.jpg" alt="Spokane River bridge seen from a walkway railing"></figure>
 <section id="help">
   <h2>Help for folks who are struggling</h2>
-  <p class="center muted narrow">This site was born from helping people who are struggling. This is a resource from another organization — not run by us — shared because it may help someone here.</p>
+  <p class="center muted narrow">A resource from another organization — not run by us — shared because it may help.</p>
   <div class="card" style="max-width:640px;margin:12px auto;text-align:center;">
     <h3>FCS Services — MHA Speak Out Speak Up</h3>
-    <p class="muted">Housing help and employment help, with one-on-one case management.</p>
+    <p class="muted">Housing and employment help, one-on-one.</p>
     <img src="/images/fcs-services.jpg" alt="FCS Services flyer: housing and employment help" style="width:100%;height:auto;border-radius:10px;margin:12px 0;">
-    <p><strong>Housing:</strong> help with funding resources, housing searches, applications, and support after housing.</p>
-    <p><strong>Employment:</strong> help with job searches, applications, job preparation, coaching, interview skills, and support after placement.</p>
-    <p class="muted">For people ages 16 and up enrolled in Medicaid in Washington, including people with a mental health or substance use diagnosis, people needing hands-on help with daily living, or a complex physical health need, and people who have experienced homelessness or repeated institutional care.</p>
-    <p><strong>Contact FCS Services:</strong><br>
-    Email: <a href="mailto:mhaspeakoutspeakup@gmail.com">mhaspeakoutspeakup@gmail.com</a><br>
-    Phone: 509-385-5286<br>
-    3012 N Nevada St, Suite #1, Spokane<br>
-    <a href="https://www.google.com/maps/dir/?api=1&destination=3012+N+Nevada+St%2C+Spokane%2C+WA">Get directions on Maps →</a></p>
+    <p class="muted">Ages 16+, Medicaid in Washington. Includes people with a mental health or substance use diagnosis, complex health needs, or who have experienced homelessness.</p>
+    <p><strong>Contact:</strong> <a href="mailto:mhaspeakoutspeakup@gmail.com">mhaspeakoutspeakup@gmail.com</a> · 509-385-5286<br>
+    3012 N Nevada St, Suite #1, Spokane ·
+    <a href="https://www.google.com/maps/dir/?api=1&destination=3012+N+Nevada+St%2C+Spokane%2C+WA">Directions →</a></p>
   </div>
   <div class="card" style="max-width:640px;margin:12px auto;text-align:left;">
     <h3 style="text-align:center;">Struggling? Start Here</h3>
-    <p class="muted">Short on cash, no car, no resume, or worried AI is squeezing out entry-level work? You are welcome here.</p>
     <ul style="padding-left:18px; color:var(--muted); display:flex; flex-direction:column; gap:8px;">
-      <li><strong style="color:var(--fg);">Start local:</strong> Look for jobs in your own neighborhood or along your bus route.</li>
-      <li><strong style="color:var(--fg);">Don't know how yet?</strong> Ask the poster what tools they have — our step-by-step phone task coach is in the works to guide workers through unfamiliar jobs.</li>
-      <li><strong style="color:var(--fg);">Need urgent food, shelter, or bill help?</strong> Call or text <strong>211</strong> (Washington &amp; Idaho) for free, confidential local help right now.</li>
-      <li><strong style="color:var(--fg);">Need necessities right now?</strong> Put a post on the <a href="#board">bulletin board</a> — groceries, diapers, a ride, a meal. Neighbors here help with necessities too, not just paid jobs.</li>
+      <li><strong style="color:var(--fg);">Start local:</strong> jobs in your neighborhood or on your bus route.</li>
+      <li><strong style="color:var(--fg);">Urgent food, shelter, or bill help?</strong> Call or text <strong>211</strong> (WA &amp; ID) — free and confidential.</li>
+      <li><strong style="color:var(--fg);">Need necessities?</strong> Post on the <a href="#board">bulletin board</a> — groceries, diapers, a ride, a meal.</li>
     </ul>
   </div>
 </section>
 
 <section id="civil-defense">
   <h2>Civil defense — reading material</h2>
-  <p class="center muted narrow">Not 1960s fallout drills. Knowing what to do when the power, the water, or the phone network goes out — starting with what costs nothing.</p>
+  <p class="center muted narrow">What to do when power, water, or phones go out — starting with what costs nothing.</p>
   <div class="grid" style="max-width:640px;margin:20px auto;">
     <a class="card box-btn" href="/civil-defense">
       <h3>🛡️ Civil defense manuals, modernized</h3>
-      <p>The modern manual, the free classic, and the official guides — plus a starter kit that costs nothing.</p>
+      <p>Modern manual, free classic, official guides, free starter kit.</p>
       <p class="go">Read the list →</p>
     </a>
   </div>
@@ -528,46 +493,36 @@ try { adminKey = new URLSearchParams(location.search).get('key') || ''; } catch 
 
 <section id="market">
   <h2>Why this kind of business is coming</h2>
-  <p class="center muted narrow">Outside research, not our own claim — shared because it backs up the direction this club is heading: AI work is growing fast, and the systems around it have to catch up.</p>
-  <div class="card" style="max-width:640px;margin:12px auto;text-align:center;">
-    <h3>IDC InfoBrief — Generative and Agentic AI-Ready Infrastructure</h3>
-    <img src="/images/idc-infobrief.jpg" alt="IDC InfoBrief table of contents on AI-ready infrastructure" style="width:100%;height:auto;border-radius:10px;margin:12px 0;">
-    <p style="text-align:left;">What that research covers, in plain words:</p>
-    <p style="text-align:left;">• AI workloads are set to be the number one driver of enterprise infrastructure investment and change over the next two years.<br>
-    • Many AI initiatives fail because the infrastructure requirements for AI applications and data are not well understood.<br>
-    • Building AI-ready infrastructure means understanding what each use case needs for performance, security, compliance, cost, and sustainability.<br>
-    • Which AI model is chosen changes cost, outcomes, and infrastructure needs — different models and use cases need different setups.</p>
-    <p class="muted">Source: IDC InfoBrief, July 2025, sponsored by Amazon Web Services and NVIDIA. This is outside research about the wider AI market — it is not an endorsement of this site.</p>
-  </div>
+  <p class="center muted narrow">Outside research (IDC InfoBrief, July 2025, sponsored by AWS and NVIDIA): AI work is growing fast, and the systems around it have to catch up. Not an endorsement of this site.</p>
 </section>
 
 <section id="fairness">
-  <h2>Fair play — everyone deserves a decent defense</h2>
-  <p class="center muted narrow">The world is changing fast, and AI is making more decisions about people. This club is built the other way: no one gets cut off, flagged, or loses pay on an AI call alone. You get the reason, in plain words, and you get a way to challenge it.</p>
+  <h2>Fair play</h2>
+  <p class="center muted narrow">No one loses pay or gets cut off on an AI call alone. You get the reason in plain words, and a way to challenge it.</p>
   <div class="grid" style="max-width:640px;margin:20px auto;">
     <a class="card box-btn" href="/fairness">
       <h3>⚖️ Our fair-play promise</h3>
-      <p>Due process, in plain words. No secret punishment, no AI judge with no appeal.</p>
+      <p>No secret punishment. No AI judge with no appeal.</p>
       <p class="go">Read the promise →</p>
     </a>
     <a class="card box-btn" href="/dispute-helper">
       <h3>✍️ Dispute helper — free</h3>
-      <p>Put your side together: what was agreed, what happened, what proof you have.</p>
+      <p>What was agreed, what happened, what proof you have.</p>
       <p class="go">Use the helper →</p>
     </a>
     <a class="card box-btn" href="/legal-help-spokane">
       <h3>🧑‍💼 Legal help in Spokane</h3>
-      <p>A local helps you read a notice, write an appeal, or dispute a charge.</p>
+      <p>Help reading a notice, writing an appeal, disputing a charge.</p>
       <p class="go">Find legal help →</p>
     </a>
     <a class="card box-btn" href="/know-your-rights">
       <h3>📖 Know your rights</h3>
-      <p>Plain-words explainers: benefits, tickets, landlord notices, bank flags, and more.</p>
+      <p>Benefits, tickets, landlord notices, bank flags.</p>
       <p class="go">Read the explainers →</p>
     </a>
     <a class="card box-btn" href="/addiction-treatment-report">
       <h3>📄 The problem is the life you have to go back to</h3>
-      <p>Mat's report on addiction treatment, recovery, and the revolving door — in his own voice, and in the voice of all the sufferers.</p>
+      <p>Mat's report on addiction treatment and the revolving door.</p>
       <p class="go">Read the report →</p>
     </a>
   </div>
@@ -581,26 +536,23 @@ try { adminKey = new URLSearchParams(location.search).get('key') || ''; } catch 
       <li><strong style="color:var(--fg);">Stay safe:</strong> Meet in daylight when possible, tell someone where you are going, and trust your gut.</li>
     </ul>
   </div>
-  <p class="center muted narrow" style="font-size:0.9rem;">This is not a law firm, and it is not legal advice. It is a promise about how this club treats people — and free help putting your side together.</p>
+  <p class="center muted narrow" style="font-size:0.9rem;">Not a law firm, not legal advice. A promise about how this club treats people.</p>
 </section>
 
 <section id="origination">
   <h2>Origination matters</h2>
-  <p class="center muted narrow">A personal note from the founder, kept here as a reminder — and for anyone else who is awake to the same idea.</p>
   <div class="card" style="max-width:640px;margin:12px auto;text-align:center;">
-    <p style="text-align:left;">When you put a concept into words and later see it come back as a polished, commercial feature, that is not always a coincidence. Too often, a person's input is treated as raw material — refined, packaged, and sold back — while the terms around it were never written to protect the person who originated it.</p>
-    <p style="text-align:left;">This club is built the other way: the people who do the work, and the people who originate the ideas, are the ones the value is supposed to reach. That is why the fee is small, flat, and in the open — 7%, forever — instead of hidden in the fine print.</p>
+    <p style="text-align:left;">Ideas get taken, refined, and sold back to the person who originated them. This club is built the other way: value reaches the people who do the work and originate the ideas. That's why the fee is small, flat, and in the open.</p>
     <img src="/images/gemini-origination.jpg" alt="Screenshot of a personal conversation about ideas being taken and repackaged" style="width:100%;height:auto;border-radius:10px;margin:12px 0;">
-    <p class="muted">Screenshot of a personal conversation the founder had about this — shared here in his own words above, as a reminder and as an open note to anyone who has felt the same thing.</p>
+    <p class="muted">A personal conversation the founder had about this.</p>
   </div>
 </section>
 
 <section id="symbiote">
   <h2>The Symbiote</h2>
-  <p class="center muted narrow">AI and human, each feeding the other. The AI finds the task and teaches the skill. The human does the work and gets paid. Each side makes the other stronger.</p>
   <div class="grid" style="max-width:640px;margin:20px auto;">
     <a class="card box-btn" href="/symbiote">
-      <h3>🤝 The Symbiote — AI and human, feeding each other</h3>
+      <h3>🤝 AI and human, feeding each other</h3>
       <p>They rent your Wi-Fi. We rent your hands — and we teach them.</p>
       <p class="go">Read the idea →</p>
     </a>
@@ -609,21 +561,21 @@ try { adminKey = new URLSearchParams(location.search).get('key') || ''; } catch 
 
 <section id="feedback">
   <h2>Suggestions &amp; bug reports</h2>
-  <p class="center muted narrow">Found a bug or got an idea? Tell us — it goes straight to Mat and the club, nothing is posted publicly.</p>
+  <p class="center muted narrow">It goes straight to Mat. Nothing is posted publicly.</p>
   <div class="grid" style="max-width:640px;margin:20px auto;">
     <a class="card box-btn" href="/message-mat">
       <h3>✉️ Message Mat</h3>
-      <p>Want to talk to Mat directly? Send him a message — private, straight to him.</p>
+      <p>Private, straight to Mat.</p>
       <p class="go">Message Mat →</p>
     </a>
     <a class="card box-btn" href="/suggestions">
       <h3>💡 Suggest something</h3>
-      <p>An idea for the site — a new feature, a change, something we should do better.</p>
+      <p>A feature, a change, something better.</p>
       <p class="go">Share an idea →</p>
     </a>
     <a class="card box-btn" href="/bug-report">
       <h3>🐛 Report a bug</h3>
-      <p>Something broken or not working right? Tell us what happened and what you were trying to do.</p>
+      <p>Tell us what happened.</p>
       <p class="go">Report a bug →</p>
     </a>
   </div>
@@ -643,7 +595,7 @@ try { adminKey = new URLSearchParams(location.search).get('key') || ''; } catch 
   Gratitude · Responsibility · Optimistic Action.<br>
   <a href="/message-mat">Message Mat</a> · <a href="/welcome">Welcome</a> · <a href="/privacy">Your data is safe</a> · <a href="/fairness">Fair-play promise</a><br>
   <br><span style="font-size:0.95rem;color:#f2c94c;">Temporarily accepting donations to support building the commons — Cash App <strong>$mathewronaldmclean</strong>. Donations support the work; they are not tax-deductible (we are not a nonprofit) and come with no promises.</span><br>
-  <span style="font-size:0.85rem;">This is my first website — built 100% on a phone, using Muse AI, GitHub, and Render. I'm hoping for a job to be posted here that I can take — that's what will get this website off the ground. Please share this site with anyone who might need work done or want work — sharing is welcome and it really helps.</span>
+  <span style="font-size:0.85rem;">My first website — built 100% on a phone. Please share it with anyone who needs work done, or wants work.</span>
 </footer>
 
 </div>
@@ -727,7 +679,7 @@ function updateFeeLine() {
   if (n < 1) n = 1;
   if (n > 10) n = 10;
   if (openBid) {
-    line.textContent = 'Early launch: $0 fee. You pay the worker the accepted bid direct, however you both agree. The flat 7% split starts when online payments turn on.'
+    line.textContent = '$0 fee right now. Pay the accepted bid direct, however you both agree.'
       + (n > 1 ? ' Each of the ' + n + ' workers is paid the accepted bid.' : '');
     return;
   }
@@ -735,10 +687,10 @@ function updateFeeLine() {
   if (!payout || payout <= 0) { line.textContent = ''; return; }
   var s = feeSplit(payout);
   if (n <= 1) {
-    line.textContent = 'Early launch: $0 fee — worker gets the full $' + money(Math.round(payout*100)) + ', paid direct by you (cash, Cash App, or however poster and worker agree). The flat 7% split starts when online payments turn on.';
+    line.textContent = 'Early launch: $0 fee — worker gets the full $' + money(Math.round(payout*100)) + ', paid direct by you, however you both agree.';
     return;
   }
-  line.textContent = 'Early launch: $0 fee — each worker gets the full $' + money(Math.round(payout*100)) + ', paid direct by you (cash, Cash App, or however poster and worker agree). With ' + n + ' workers your total is $' + money(Math.round(payout*100) * n) + '. The flat 7% split starts when online payments turn on.';
+  line.textContent = 'Early launch: $0 fee — each worker gets the full $' + money(Math.round(payout*100)) + ', paid direct by you, however you both agree. With ' + n + ' workers your total is $' + money(Math.round(payout*100) * n) + '.';
 }
 document.getElementById('job-payout').addEventListener('input', updateFeeLine);
 document.getElementById('job-open-bid').addEventListener('change', updateFeeLine);
@@ -885,7 +837,7 @@ fetch('/v1/jobs').then(function (r) { return r.json(); }).then(function (d) {
   if (!el) return;
   var jobs = (d && d.jobs) || [];
   if (!jobs.length) {
-    el.innerHTML = '<p class="center muted">No open jobs right now. Check back soon — or post one and a club member will claim it.</p>';
+    el.innerHTML = '<p class="center muted">No open jobs right now. Post one below.</p>';
     return;
   }
   el.innerHTML = jobs.map(function (j) {
@@ -930,7 +882,7 @@ fetch('/v1/jobs').then(function (r) { return r.json(); }).then(function (d) {
       + photosHtml
       + priceLine
       + crewHtml
-      + '<p class="muted" style="margin-top:8px; font-size:0.9rem;">The club holds no money on this job — $0 fee in early launch; payment goes direct from poster to worker, arranged before work starts.</p>'
+      + '<p class="muted" style="margin-top:8px; font-size:0.9rem;">$0 fee. Pay direct, however you both agree. The club holds no money.</p>'
       + '<div id="bids-' + j.id + '" class="muted" style="margin-top:8px; font-size:0.9rem;"></div>'
       + '<div style="margin-top:12px;"><input type="text" placeholder="Your name" id="bid-name-' + j.id + '" maxlength="80" style="width:48%; padding:10px; border-radius:8px; border:1px solid var(--border); background:#341a52; color:var(--fg);"> '
       + '<input type="number" placeholder="$ amount" id="bid-amount-' + j.id + '" min="1" style="width:48%; padding:10px; border-radius:8px; border:1px solid var(--border); background:#341a52; color:var(--fg);"></div>'
@@ -977,7 +929,7 @@ function loadBoard() {
         // name and job title, then jumps to it. Values are URI-encoded so
         // quotes in a name or title cannot break the button.
         action = '<p style="margin-top:12px;"><button class="big-btn" data-hire-name="' + encodeURIComponent(shown || '') + '" data-hire-title="' + encodeURIComponent(p.title || '') + '" data-hire-price="' + encodeURIComponent(p.price || '') + '">Hire them — post a job</button></p>'
-          + '<p class="muted" style="margin-top:8px;">Post the job in the form below — ' + esc(shown) + ', ' + esc(p.title) + (p.price ? ' (' + esc(p.price) + ')' : '') + '. Contact is shared after the job is posted and claimed — $0 fee in early launch, paid direct; the flat 7% split starts when online payments turn on.</p>';
+          + '<p class="muted" style="margin-top:8px;">Post the job in the form below — ' + esc(shown) + ', ' + esc(p.title) + (p.price ? ' (' + esc(p.price) + ')' : '') + '. Contact is shared after the job is posted and claimed. $0 fee, paid direct.</p>';
       } else {
         // Server requires requester name+contact before revealing a
         // poster's contact (no anonymous harvesting) — collect both
