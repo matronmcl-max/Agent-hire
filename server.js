@@ -3815,6 +3815,11 @@ app.post('/mcp', async (req, res, next) => {
 // Landing page
 app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
 
+// Installable app (PWA): manifest, service worker, icons
+app.get('/manifest.webmanifest', (req, res) => { res.type('application/manifest+json'); res.sendFile(path.join(__dirname, 'manifest.webmanifest')); });
+app.get('/sw.js', (req, res) => { res.type('application/javascript'); res.set('Cache-Control', 'no-cache'); res.sendFile(path.join(__dirname, 'sw.js')); });
+app.use('/icons', express.static(path.join(__dirname, 'icons')));
+
 // Human-readable traffic stats (aggregates only, from /v1/stats)
 app.get('/stats', (req, res) => res.sendFile(path.join(__dirname, 'stats.html')));
 

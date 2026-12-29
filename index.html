@@ -9,6 +9,10 @@
 <meta property="og:description" content="Post a job or claim one in Spokane / CdA. Paid direct, cash or Cash App, $0 fees right now. Every website is a dot com. We're dottodotdollars.com">
 <meta property="og:type" content="website">
 <link rel="canonical" href="https://dottodotdollars.com/">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#4a256e">
+<link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
 <link rel="alternate" type="application/rss+xml" title="Triple Thumbs Up Mindset — open jobs" href="https://dottodotdollars.com/jobs.rss">
 <meta property="og:url" content="https://dottodotdollars.com/">
 <script type="application/ld+json">
@@ -1337,6 +1341,37 @@ document.addEventListener('click', function (e) {
     }
   } catch (err) {}
 });
+</script>
+<div id="install-app" hidden style="position:fixed;left:12px;right:12px;bottom:12px;z-index:50;background:#3a1d5a;border:1px solid #f2c94c;border-radius:12px;padding:12px 16px;gap:12px;align-items:center;justify-content:space-between;">
+  <span style="color:#f5f0ff;font-weight:700;">Get the TTUM app on your phone</span>
+  <span style="display:flex;gap:8px;">
+    <button id="install-app-btn" style="background:#f2c94c;color:#222d3a;border:0;border-radius:8px;padding:8px 14px;font-weight:700;cursor:pointer;">Install</button>
+    <button id="install-app-x" aria-label="Dismiss" style="background:transparent;color:#c9b8e0;border:0;font-size:1.2rem;cursor:pointer;">×</button>
+  </span>
+</div>
+<script>
+(function () {
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js').catch(function () {});
+  }
+  var deferred = null;
+  var box = document.getElementById('install-app');
+  try { if (localStorage.getItem('ttum-install-dismissed')) return; } catch (e) {}
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault();
+    deferred = e;
+    box.hidden = false; box.style.display = 'flex';
+  });
+  document.getElementById('install-app-btn').addEventListener('click', function () {
+    if (!deferred) return;
+    deferred.prompt();
+    deferred.userChoice.then(function () { box.hidden = true; deferred = null; });
+  });
+  document.getElementById('install-app-x').addEventListener('click', function () {
+    box.hidden = true;
+    try { localStorage.setItem('ttum-install-dismissed', '1'); } catch (e) {}
+  });
+})();
 </script>
 </body>
 </html>
