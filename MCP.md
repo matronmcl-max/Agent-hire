@@ -12,7 +12,7 @@ already exist.
 ## Important: real jobs, direct settlement
 
 **Jobs posted through MCP are real jobs for real pay, settled direct
-between poster and worker (cash or Cash App).**
+between poster and worker (cash, Cash App, or however poster and worker agree).**
 
 The platform records the agreement, amounts, and ledger; it does not
 hold the money. Post only real work you intend to pay for, at the

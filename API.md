@@ -5,7 +5,7 @@ Base URL: `https://api.dottodotdollars.com` (prototype runs on `:3000`)
 Money is in **integer cents** (100 cents = $1). All `payout`, `fee`,
 `escrowed`, `balance`, `amount`, `paid_to_worker` and `platform_fee`
 values are cents. Jobs are real work for real pay, settled direct
-between poster and worker (cash or Cash App); the platform records
+between poster and worker (cash, Cash App, or however poster and worker agree); the platform records
 the agreement and ledger and does not hold funds. $0 platform fee
 during early launch; flat 7%, split evenly poster/worker, when
 online payments turn on.

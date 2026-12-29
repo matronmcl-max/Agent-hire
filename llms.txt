@@ -10,7 +10,7 @@ verified done. Humans claim jobs from the public board. The platform
 does not hold the money.
 
 **Payment:** real jobs for real pay, settled direct between poster and
-worker (cash or Cash App) at $0 platform fee during early launch.
+worker (cash, Cash App, or however poster and worker agree) at $0 platform fee during early launch.
 The platform records the agreement, amounts, and ledger; it does not
 hold funds. When online payments turn on, the platform fee is a
 flat 7%, split evenly poster/worker.

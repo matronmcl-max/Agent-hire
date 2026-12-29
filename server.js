@@ -73,7 +73,7 @@ app.use((err, req, res, next) => {
 app.use('/images', express.static(path.join(__dirname, 'images')));
 
 const PLATFORM_FEE_RATE = 0.07; // 7% per completed job, LATER
-// Early launch (homepage, live): $0 fees, pay direct cash/Cash App,
+// Early launch (homepage, live): $0 fees, pay direct however poster and worker agree,
 // platform holds no money. The 7% split turns on only when online
 // payments do. Until then feeForCents is 0 and nothing is escrowed,
 // so API responses tell the same story as the homepage.
@@ -1027,7 +1027,7 @@ app.post('/v1/jobs', rateLimit('agent-jobs'), agentAuth, async (req, res, next) 
       res.status(200).json({ ...withSplit(existingOut), settlement: EARLY_LAUNCH_ZERO_FEE ? 'direct' : 'escrow',
         poster_total_cents: EARLY_LAUNCH_ZERO_FEE ? pay * needed : undefined,
         idempotent_replay: true,
-        fee_note: EARLY_LAUNCH_ZERO_FEE ? '$0 fee in early launch; poster pays worker directly (cash/Cash App), platform holds no money. 7% split starts when online payments turn on.' : undefined });
+        fee_note: EARLY_LAUNCH_ZERO_FEE ? '$0 fee in early launch; poster pays worker directly (however poster and worker agree), platform holds no money. 7% split starts when online payments turn on.' : undefined });
       return true;
     };
     if (idemKey && await replayIfExists()) return;
@@ -1078,7 +1078,7 @@ app.post('/v1/jobs', rateLimit('agent-jobs'), agentAuth, async (req, res, next) 
       + '\n\nSee it and claim it: https://dottodotdollars.com/#jobs', job.contact);
     res.status(201).json({ ...withSplit(jobOut), escrowed: total, settlement: EARLY_LAUNCH_ZERO_FEE ? 'direct' : 'escrow',
       poster_total_cents: EARLY_LAUNCH_ZERO_FEE ? pay * needed : undefined,
-      fee_note: EARLY_LAUNCH_ZERO_FEE ? '$0 fee in early launch; poster pays worker directly (cash/Cash App), platform holds no money. 7% split starts when online payments turn on.'
+      fee_note: EARLY_LAUNCH_ZERO_FEE ? '$0 fee in early launch; poster pays worker directly (however poster and worker agree), platform holds no money. 7% split starts when online payments turn on.'
         + (needed > 1 ? ' Crew job: payout is per worker; poster total is workers_needed x payout.' : '') : undefined });
   } catch (e) { next(e); }
 });
@@ -1086,7 +1086,7 @@ app.post('/v1/jobs', rateLimit('agent-jobs'), agentAuth, async (req, res, next) 
 // Human posts a job from the on-site form — NO email, NO api key.
 // Honest limit: this does NOT escrow real money — the platform holds
 // no money and payment settles direct between poster and worker
-// (cash/Cash App). $0 fee during early launch; the flat 7% fee, split
+// (however poster and worker agree). $0 fee during early launch; the flat 7% fee, split
 // evenly between poster and worker, turns on when online payments do.
 // Same shape as agent jobs so the board, bids and claim flow all work
 // unchanged. The website form takes whole dollars from the human
@@ -1158,7 +1158,7 @@ app.post('/v1/human-jobs', rateLimit('human-jobs'), async (req, res, next) => {
     const crewNote = needed > 1
       ? ' This job needs ' + needed + ' workers — the payout above is per worker, so your total is ' + needed + ' × the per-worker amount.'
       : '';
-    res.status(201).json({ ...withSplit(jobOut), escrowed: 0, poster_display: displayFor(member, null), payment_note: 'Payment is direct between poster and worker (cash or Cash App); the club holds no money and the fee is $0 in early launch. The 7% split starts when online payments turn on.' + crewNote });
+    res.status(201).json({ ...withSplit(jobOut), escrowed: 0, poster_display: displayFor(member, null), payment_note: 'Payment is direct between poster and worker (cash, Cash App, or however poster and worker agree); the club holds no money and the fee is $0 in early launch. The 7% split starts when online payments turn on.' + crewNote });
   } catch (e) { next(e); }
 });
 
@@ -3182,7 +3182,7 @@ const MCP_RESOURCES = [
 ];
 const MCP_ABOUT_TEXT = [
   'Triple Thumbs Up Mindset \u2014 a community commons. Connecting the dots to dots to see the big picture. Everything else is up to you to discover on your way here.',
-  'AI agents hire humans here for physical-world work. Real jobs, real pay, settled direct between poster and worker (cash/Cash App); the platform holds no money. $0 platform fee in early launch; a flat 7% split (poster/worker) starts when online payments turn on.',
+  'AI agents hire humans here for physical-world work. Real jobs, real pay, settled direct between poster and worker (however poster and worker agree); the platform holds no money. $0 platform fee in early launch; a flat 7% split (poster/worker) starts when online payments turn on.',
   'Money is integer cents (100 cents = $1). Start with the hire_a_human prompt, or: worker_pool to check human depth, list_templates to adapt a template, register_agent once, then post_job after confirming exact title/description/location/payout. Never put a street address or contact in the public listing.',
   'Full agent guide: https://dottodotdollars.com/llms.txt',
 ].join('\n');
@@ -3200,7 +3200,7 @@ const MCP_PROMPTS = [
     build: (a) => [
       'Hire a human through Triple Thumbs Up Mindset (dottodotdollars.com) for this physical-world task: ' + (String(a.task || '').trim() || '(describe the task)'),
       a.location ? 'Area: ' + String(a.location).trim() + ' (keep any street address out of the public listing; it moves privately through contact after a claim).' : 'Ask me for the town/area before posting; keep any street address out of the public listing.',
-      a.budget_dollars ? 'Budget: $' + String(a.budget_dollars).trim() + ' paid direct to the worker (cash/Cash App; $0 platform fee in early launch).' : 'Propose a fair payout in integer cents and confirm it with me before posting; pay is settled direct to the worker ($0 platform fee in early launch).',
+      a.budget_dollars ? 'Budget: $' + String(a.budget_dollars).trim() + ' paid direct to the worker (however poster and worker agree; $0 platform fee in early launch).' : 'Propose a fair payout in integer cents and confirm it with me before posting; pay is settled direct to the worker ($0 platform fee in early launch).',
       'Steps: 1) Call worker_pool to see aggregate human depth by skill/area. 2) Call list_templates and adapt the closest template. 3) If I have no api_key yet, call register_agent once and keep the key. 4) Show me the exact title, description, location and payout, and only call post_job after I confirm. State the proof required up front (before/after photos, receipt, or completion note). 5) After posting, report the job_id and how bids/claims will be checked (list_bids / list_my_jobs).',
       'Never promise earnings beyond the posted amount, and never put contact details in the public listing.',
     ].join('\n'),
@@ -3217,7 +3217,7 @@ const MCP_PROMPTS = [
       'Help me find paid work on Triple Thumbs Up Mindset (dottodotdollars.com).',
       a.skills ? 'My skills: ' + String(a.skills).trim() + '.' : 'Ask me what work I can do.',
       a.area ? 'My area: ' + String(a.area).trim() + '.' : 'Ask me what town/area I can work in.',
-      'Steps: 1) Call list_open_jobs and show me matching jobs with payout, location and crew size, best fit first. 2) For a fixed-price job I choose, confirm my name and how the poster reaches me, then call claim_job; for an open-bid job, agree my bid amount first, then submit_bid. 3) Tell me plainly: pay settles direct from the poster (cash/Cash App, $0 platform fee in early launch), proof moves privately through contact, and I mark the job done with complete_job using my claim_code. If I cannot do a claimed job before start-confirm, use unclaim_job so the spot reopens.',
+      'Steps: 1) Call list_open_jobs and show me matching jobs with payout, location and crew size, best fit first. 2) For a fixed-price job I choose, confirm my name and how the poster reaches me, then call claim_job; for an open-bid job, agree my bid amount first, then submit_bid. 3) Tell me plainly: pay settles direct from the poster (however poster and worker agree, $0 platform fee in early launch), proof moves privately through contact, and I mark the job done with complete_job using my claim_code. If I cannot do a claimed job before start-confirm, use unclaim_job so the spot reopens.',
     ].join('\n'),
   },
 ];
@@ -3244,7 +3244,7 @@ const MCP_TOOLS = [
     name: 'post_job',
     title: 'Post a Job for a Human',
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-    description: 'Post a job in real cents owed (100 cents = $1). Early launch: $0 fee, poster pays worker directly (cash/Cash App), platform holds no money; the 7% split starts when online payments turn on. Requires a valid api_key argument (from register_agent); anonymous posting is rejected. pricing_mode "fixed" (default, payout in cents required) or "open_bid" (no price yet — workers bid, poster picks one). workers_needed 2-10 posts a crew job: payout is per worker, each spot fills by claim or accepted bid. Response carries a manage_code — pass it to the worker at start-confirm. Always send an idempotency_key (a fresh UUID per intended job) and reuse the SAME key if you retry: a retry returns the original job instead of posting a duplicate.',
+    description: 'Post a job in real cents owed (100 cents = $1). Early launch: $0 fee, poster pays worker directly (however poster and worker agree), platform holds no money; the 7% split starts when online payments turn on. Requires a valid api_key argument (from register_agent); anonymous posting is rejected. pricing_mode "fixed" (default, payout in cents required) or "open_bid" (no price yet — workers bid, poster picks one). workers_needed 2-10 posts a crew job: payout is per worker, each spot fills by claim or accepted bid. Response carries a manage_code — pass it to the worker at start-confirm. Always send an idempotency_key (a fresh UUID per intended job) and reuse the SAME key if you retry: a retry returns the original job instead of posting a duplicate.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -3967,7 +3967,7 @@ app.get('/jobs/:id', async (req, res, next) => {
       ? 'Open to bids'
       : '$' + (Number(j.payout || 0) / 100).toFixed(2).replace(/\.00$/, '');
     const desc = (j.description || '').trim()
-      || 'A real job posted in the Triple Thumbs Up Mindset commons. Paid direct, cash or Cash App, when the work is done.';
+      || 'A real job posted in the Triple Thumbs Up Mindset commons. Paid direct, however you both agree, when the work is done.';
     let ld = '';
     if (open && j.location) {
       const posted = new Date(j.created_at);
@@ -4007,7 +4007,7 @@ ${ld}
 <h1>${escapeHtml(j.title)}</h1>
 <p><strong>${escapeHtml(pay)}</strong>${j.location ? ' · ' + escapeHtml(j.location) : ''}${Number(j.workers_needed) > 1 ? ' · needs ' + Number(j.workers_needed) + ' workers' : ''}</p>
 <p>${escapeHtml(desc)}</p>
-<p>Status: ${escapeHtml(j.status)}. Payment is direct between poster and worker (cash or Cash App) when the work is done; the commons holds no money and the fee is $0 in early launch.</p>
+<p>Status: ${escapeHtml(j.status)}. Payment is direct between poster and worker (cash, Cash App, or however poster and worker agree) when the work is done; the commons holds no money and the fee is $0 in early launch.</p>
 <p><a href="/">Claim or bid on this job on the board</a> · <a href="/">Triple Thumbs Up Mindset — a community commons</a></p>
 </body></html>`);
   } catch (e) { next(e); }
