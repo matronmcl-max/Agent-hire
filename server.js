@@ -54,6 +54,10 @@ app.use((req, res, next) => {
 });
 // 2 MB so a job post can carry up to 3 compressed photos (see
 // /v1/human-jobs). Anything bigger is rejected by the photo check.
+// Backup restore carries job photos, so its body can be far bigger
+// than a job post. This route-scoped parser runs first (25 MB); the
+// global 2 MB parser below then skips the already-parsed body.
+app.use('/v1/admin/import', express.json({ limit: '25mb' }));
 app.use(express.json({ limit: '2mb' }));
 // Malformed JSON bodies get a 400 (not a 500). For POST /mcp the
 // JSON-RPC parse error -32700 applies instead (C4, audit Nov 5-6).
@@ -1688,6 +1692,94 @@ app.post('/v1/jobs/:id/close', async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+// Poster edits its own still-open, unclaimed job (typo, wrong payout,
+// changed details) instead of close-and-repost losing the job page.
+// Text fields (title/description/location/contact) may change while
+// open and unclaimed. Payout and crew size are the terms workers bid
+// on, so they may change only while no open bid exists — changing
+// them under live bids would be a bait-and-switch. pricing_mode never
+// changes here; close and repost for that. Guard lives in the UPDATE
+// itself so a claim/bid landing mid-edit rolls the edit back whole.
+app.post('/v1/jobs/:id/edit', async (req, res, next) => {
+  try {
+    const job = await dbGet('SELECT * FROM jobs WHERE id = ?', [req.params.id]);
+    if (!job) return res.status(404).json({ error: 'Job not found' });
+    const poster = await posterAuth(req, res, job);
+    if (!poster) return; // posterAuth already sent the error
+    if (job.status !== 'open') {
+      return res.status(409).json({ error: `Job is ${job.status}, not open — only an open, unclaimed job can be edited` });
+    }
+    const claims = await dbAll('SELECT id FROM claims WHERE job_id = ?', [job.id]);
+    if (claims.length) {
+      return res.status(409).json({ error: 'Workers have already claimed spots on this job — it cannot be edited' });
+    }
+    const body = req.body || {};
+    const next_ = {
+      title: job.title, description: job.description || '',
+      location: job.location || '', contact: job.contact || '',
+      payout: Number(job.payout), workers_needed: Number(job.workers_needed || 1),
+    };
+    let termsChanged = false;
+    if (body.title !== undefined) {
+      if (typeof body.title !== 'string' || !body.title.trim()) return res.status(400).json({ error: 'title must be non-empty text' });
+      if (body.title.trim().length > MAX_JOB_TITLE_CHARS) return res.status(400).json({ error: `title must be ${MAX_JOB_TITLE_CHARS} characters or fewer` });
+      next_.title = body.title.trim();
+    }
+    if (body.description !== undefined) {
+      if (typeof body.description !== 'string' || body.description.length > MAX_JOB_DESCRIPTION_CHARS) return res.status(400).json({ error: `description must be text of ${MAX_JOB_DESCRIPTION_CHARS} characters or fewer` });
+      next_.description = body.description.trim();
+    }
+    for (const field of ['location', 'contact']) {
+      if (body[field] !== undefined) {
+        if (typeof body[field] !== 'string') return res.status(400).json({ error: `${field} must be text` });
+        next_[field] = body[field].trim();
+      }
+    }
+    if (body.payout !== undefined) {
+      if ((job.pricing_mode || 'fixed') === 'open_bid') return res.status(400).json({ error: 'Open-bid jobs take no payout — workers bid; close and repost to change pricing mode' });
+      if (!Number.isInteger(body.payout) || body.payout <= 0) return res.status(400).json({ error: 'payout must be a positive whole number of cents' });
+      if (body.payout > MAX_PAYOUT_CENTS) return res.status(400).json({ error: `payout must be ${MAX_PAYOUT_CENTS} cents ($100,000) or less per worker` });
+      if (body.payout !== next_.payout) termsChanged = true;
+      next_.payout = body.payout;
+    }
+    if (body.workers_needed !== undefined) {
+      const needed = Number(body.workers_needed);
+      if (!Number.isInteger(needed) || needed < 1 || needed > 10) return res.status(400).json({ error: 'workers_needed must be a whole number from 1 to 10' });
+      if (needed !== next_.workers_needed) termsChanged = true;
+      next_.workers_needed = needed;
+    }
+    if (termsChanged) {
+      const openBids = await dbAll("SELECT id FROM bids WHERE job_id = ? AND status = 'open'", [job.id]);
+      if (openBids.length) {
+        return res.status(409).json({ error: 'Workers have already bid on the current payout/crew size — payout and workers_needed cannot change under live bids; decline the bids or close and repost' });
+      }
+    }
+    const bidGuard = termsChanged
+      ? " AND NOT EXISTS (SELECT 1 FROM bids WHERE job_id = ? AND status = 'open')" : '';
+    const guardArgs = termsChanged ? [job.id, job.id, job.id] : [job.id, job.id];
+    try {
+      await dbTx([
+        { sql: `UPDATE jobs SET title = ?, description = ?, location = ?, contact = ?, payout = ?, workers_needed = ?
+                WHERE id = ? AND status = 'open'
+                AND NOT EXISTS (SELECT 1 FROM claims WHERE job_id = ?)${bidGuard}`,
+          args: [next_.title, next_.description, next_.location, next_.contact,
+                 next_.payout, next_.workers_needed, ...guardArgs], require: true },
+        { sql: `INSERT INTO ledger (job_id, actor_from, actor_to, amount, kind, created_at)
+                VALUES (?, ?, 'commons', 0, 'job_edited_by_poster', ?)`,
+          args: [job.id, job.agent_id, now()] },
+      ]);
+    } catch (e) {
+      if (e.code === 'GUARD_FAILED') {
+        return res.status(409).json({ error: 'The job just changed (claimed, a crew spot filled, or a bid landed) — it cannot be edited now' });
+      }
+      throw e;
+    }
+    res.json({ job_id: job.id, status: 'open', title: next_.title, description: next_.description,
+               location: next_.location, payout: next_.payout,
+               pricing_mode: job.pricing_mode || 'fixed', workers_needed: next_.workers_needed });
+  } catch (e) { next(e); }
+});
+
 // Worker claims an open job. Requires worker_name AND worker_contact
 // (RED 7a): the poster gets the claimer's contact, stored on the job row.
 // Returns a one-time claim_code the worker needs to complete the job.
@@ -1695,6 +1787,22 @@ app.post('/v1/jobs/:id/close', async (req, res, next) => {
 // spot (own claims row + own claim_code). The job stays open until
 // every spot is filled, then flips to claimed. The posted payout is
 // PER WORKER.
+// Posting agent's own jobs (Dec 27 2026): Glama's completeness review
+// named the hole — a poster could post but never list what it posted,
+// so status checks meant remembering every job_id. Own jobs only
+// (agentAuth), newest 100, no contact/manage_code/claim_code echoed:
+// codes are issued once at post/claim time and never re-served.
+app.get('/v1/agents/jobs', agentAuth, async (req, res, next) => {
+  try {
+    const jobs = await dbAll(
+      `SELECT id, title, status, payout, fee, pricing_mode, location,
+              workers_needed, created_at, completed_at, released_at
+       FROM jobs WHERE agent_id = ? ORDER BY created_at DESC LIMIT 100`,
+      [req.agent.id]);
+    res.json({ jobs });
+  } catch (e) { next(e); }
+});
+
 app.post('/v1/jobs/:id/claim', rateLimit('claim'), async (req, res, next) => {
   try {
     if (await freezeBlocked(req, res)) return;
@@ -1704,6 +1812,7 @@ app.post('/v1/jobs/:id/claim', rateLimit('claim'), async (req, res, next) => {
     const job = await dbGet('SELECT * FROM jobs WHERE id = ?', [req.params.id]);
     if (!job) return res.status(404).json({ error: 'Job not found' });
     if (job.status !== 'open') return res.status(409).json({ error: `Job is ${job.status}, not open` });
+    if (job.pricing_mode === 'open_bid') return res.status(409).json({ error: 'This job is open to bids — submit a bid instead of claiming' });
 
     let worker = await dbGet('SELECT * FROM workers WHERE name = ?', [worker_name]);
     const steps = [];
@@ -1793,6 +1902,108 @@ app.post('/v1/jobs/:id/claim', rateLimit('claim'), async (req, res, next) => {
                worker: worker.name, worker_display: workerDisplay, claim_code,
                location: job.location || '', contact: job.contact || '',
                workers_needed: needed, spots_filled: filled });
+  } catch (e) { next(e); }
+});
+
+// Worker gives up a claimed job/crew spot before start-confirm
+// (Dec 27 2026): Glama's completeness review named the hole — a
+// claimed-but-not-started job had no cancel path, so a worker who
+// could not do it locked the job forever and the poster could only
+// wait or ask Mat to hand-edit the database. The spot reopens for
+// someone else; the poster is notified. Once either side has
+// start-confirmed (or the spot is marked done) this refuses: after
+// that point backing out is a dispute between the two people, not a
+// silent reopen. Auth is the same proof complete_job trusts:
+// worker_name + claim_code (name alone only on legacy/bid-accepted
+// single jobs that never stored a code). A bid-accepted job reopens
+// at the accepted amount — the original posted amount is not stored
+// — so the poster is told plainly and can edit_job/close_job now
+// that the job is open and unclaimed again.
+app.post('/v1/jobs/:id/unclaim', codeAttemptGuard('job-unclaim'), async (req, res, next) => {
+  try {
+    const { worker_name, claim_code } = req.body || {};
+    if (!worker_name || !String(worker_name).trim()) return res.status(400).json({ error: 'worker_name is required' });
+    const name = String(worker_name).trim();
+    const job = await dbGet('SELECT * FROM jobs WHERE id = ?', [req.params.id]);
+    if (!job) return res.status(404).json({ error: 'Job not found' });
+    if (job.status === 'started' || job.status === 'completed' || job.status === 'released' || job.status === 'closed') {
+      return res.status(409).json({ error: `Job is ${job.status} — a spot can only be given up before start-confirm; after that, talk to the poster` });
+    }
+    const needed = Number(job.workers_needed || 1);
+    if (needed > 1) {
+      const claims = await dbAll('SELECT * FROM claims WHERE job_id = ?', [job.id]);
+      const claim = claims.find(c => String(c.worker_name || '').trim().toLowerCase() === name.toLowerCase()
+        && c.claim_code && claim_code && codesEqual(String(claim_code), c.claim_code));
+      if (!claim) return res.status(403).json({ error: 'Only a worker on this job can give up a spot — check the name you claimed it with and your claim code' });
+      if (claim.completed || claim.poster_confirmed || claim.worker_confirmed) {
+        return res.status(409).json({ error: 'This spot is already start-confirmed or marked done — it cannot be given up here; talk to the poster' });
+      }
+      try {
+        await dbTx([
+          { sql: `DELETE FROM claims WHERE id = ? AND completed = 0
+                  AND poster_confirmed = 0 AND worker_confirmed = 0`,
+            args: [claim.id], require: true },
+          { sql: "UPDATE bids SET status = 'declined' WHERE job_id = ? AND status = 'accepted' AND lower(trim(worker_name)) = lower(trim(?))",
+            args: [job.id, claim.worker_name] },
+          { sql: "UPDATE jobs SET status = 'open' WHERE id = ? AND status = 'claimed'", args: [job.id] },
+          { sql: `INSERT INTO ledger (job_id, actor_from, actor_to, amount, kind, created_at)
+                  VALUES (?, ?, ?, 0, 'job_unclaimed_by_worker', ?)`,
+            args: [job.id, claim.worker_name, job.agent_id, now()] },
+        ]);
+      } catch (e) {
+        if (e.code === 'GUARD_FAILED') {
+          return res.status(409).json({ error: 'This spot just changed (start-confirmed or marked done) — it cannot be given up now' });
+        }
+        throw e;
+      }
+      const filledRow = await dbGet('SELECT COUNT(*) AS n FROM claims WHERE job_id = ?', [job.id]);
+      const filled = Number(filledRow.n);
+      notifyContact(job.contact, 'A crew spot reopened: ' + job.title,
+        claim.worker_name + ' gave up their spot on "' + job.title + '" before start-confirm ('
+        + filled + ' of ' + needed + ' filled). The spot is open again.'
+        + '\n\nhttps://dottodotdollars.com/#jobs');
+      return res.json({ job_id: job.id, status: 'open', worker: claim.worker_name,
+        workers_needed: needed, spots_filled: filled,
+        note: 'Spot given up and reopened. The poster has been notified.' });
+    }
+    if (job.status !== 'claimed') {
+      return res.status(409).json({ error: `Job is ${job.status}, not claimed — there is no spot to give up` });
+    }
+    const worker = await dbGet('SELECT * FROM workers WHERE id = ?', [job.worker_id]);
+    if (!worker || String(worker.name || '').trim().toLowerCase() !== name.toLowerCase()) {
+      return res.status(403).json({ error: 'Only the claiming worker can give up this job — check the name you claimed it with' });
+    }
+    if (job.claim_code && (!claim_code || !codesEqual(String(claim_code), job.claim_code))) {
+      return res.status(403).json({ error: 'Invalid or missing claim_code' });
+    }
+    if (job.poster_started_at || job.worker_started_at) {
+      return res.status(409).json({ error: 'This job is already start-confirmed on one side — it cannot be given up here; talk to the poster' });
+    }
+    try {
+      await dbTx([
+        { sql: `UPDATE jobs SET status = 'open', worker_id = NULL, claim_code = NULL,
+                claim_contact = NULL, poster_started_at = NULL, worker_started_at = NULL
+                WHERE id = ? AND status = 'claimed'
+                  AND poster_started_at IS NULL AND worker_started_at IS NULL`,
+          args: [job.id], require: true },
+        { sql: "UPDATE bids SET status = 'declined' WHERE job_id = ? AND status = 'accepted' AND lower(trim(worker_name)) = lower(trim(?))",
+          args: [job.id, worker.name] },
+        { sql: `INSERT INTO ledger (job_id, actor_from, actor_to, amount, kind, created_at)
+                VALUES (?, ?, ?, 0, 'job_unclaimed_by_worker', ?)`,
+          args: [job.id, worker.name, job.agent_id, now()] },
+      ]);
+    } catch (e) {
+      if (e.code === 'GUARD_FAILED') {
+        return res.status(409).json({ error: 'This job just changed (start-confirmed) — it cannot be given up now' });
+      }
+      throw e;
+    }
+    notifyContact(job.contact, 'Your job reopened: ' + job.title,
+      worker.name + ' gave up "' + job.title + '" before start-confirm. The job is open again at $'
+      + (Number(job.payout) / 100).toFixed(2) + ' — edit or close it if that amount is no longer right.'
+      + '\n\nhttps://dottodotdollars.com/#jobs');
+    res.json({ job_id: job.id, status: 'open', worker: worker.name,
+      note: 'Job given up and reopened at its current payout. The poster has been notified and can edit or close it.' });
   } catch (e) { next(e); }
 });
 
@@ -2114,20 +2325,32 @@ app.post('/v1/join', rateLimit('join'), async (req, res, next) => {
 // leave through here; contact is shared only when a job is claimed.
 app.get('/v1/worker-pool', async (req, res, next) => {
   try {
-    const rows = await dbAll("SELECT skills, area, availability FROM members");
+    const rows = await dbAll(`SELECT m.skills, m.area, m.availability, m.contact,
+      (o.member_id IS NOT NULL) AS opted_out FROM members m
+      LEFT JOIN alert_optouts o ON o.member_id = m.id`);
     const tally = (vals) => {
       const out = {};
       for (const v of vals) { const k = v.trim().toLowerCase(); if (k) out[k] = (out[k] || 0) + 1; }
       return Object.entries(out).map(([name, members]) => ({ name, members }))
         .sort((a, b) => b.members - a.members || a.name.localeCompare(b.name));
     };
+    // Distinct email contacts a new-job alert actually reaches (same
+    // rule sendMemberAlerts uses) — counted here, never returned.
+    const alertable = new Set(rows.filter(r => !r.opted_out)
+      .map(r => String(r.contact || '').trim().toLowerCase())
+      .filter(c => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c)));
+    const withSkills = rows.filter(r => String(r.skills || '').trim()).length;
     res.json({
       total_members: rows.length,
-      members_with_skills: rows.filter(r => String(r.skills || '').trim()).length,
+      members_alerted_on_post: alertable.size,
+      members_with_skills: withSkills,
       skills: tally(rows.flatMap(r => String(r.skills || '').split(','))),
       areas: tally(rows.map(r => String(r.area || ''))),
       availability: tally(rows.map(r => String(r.availability || ''))),
-      note: 'Counts only — no names or contacts. Post a job and members are alerted; contact is shared when a worker claims.',
+      note: 'Counts only — no names or contacts. Post a job and members are alerted by email; contact is shared when a worker claims.'
+        + (withSkills === 0 && rows.length > 0
+          ? ' No member has filled in a skills profile yet — empty skill counts mean unprofiled members, not no workers.'
+          : ''),
     });
   } catch (e) { next(e); }
 });
@@ -2539,6 +2762,91 @@ app.get('/v1/admin/export', async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+// Admin backup restore (key-gated): the other half of the export
+// above. Until now the backup file the Control Room promises "is how
+// the club comes back" had no way back in — restoring meant hand-
+// editing the database. POST /v1/admin/import?key=... with the export
+// JSON as the body (or { backup: <export>, dry_run: true }).
+// Merge-only by design: INSERT OR IGNORE, so a restore can fill a
+// fresh/lost database or top up missing rows, but can NEVER overwrite
+// or delete a live row — re-running the same backup is a no-op.
+// dry_run validates and reports what would land, writing nothing.
+// Table and column names are whitelisted against the live schema
+// (sqlite_master + PRAGMA table_info); unknown tables/columns are
+// reported, never guessed at. Values must be string/number/null —
+// anything else rejects the whole import before any write, and the
+// real restore runs as one transaction.
+app.post('/v1/admin/import', async (req, res, next) => {
+  try {
+    if (!requireAdminKey(req, res)) return;
+    const body = req.body || {};
+    const payload = body.tables ? body : body.backup;
+    const dryRun = body.dry_run === true || req.query.dry_run === '1';
+    if (!payload || payload.service !== 'dottodotdollars' ||
+        !payload.tables || typeof payload.tables !== 'object' || Array.isArray(payload.tables)) {
+      return res.status(400).json({ error: 'That file is not a dottodotdollars backup (missing service/tables).' });
+    }
+    const liveTables = new Set((await dbAll(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"))
+      .map((t) => String(t.name)));
+    const report = { dry_run: dryRun, exported_at: payload.exported_at || null,
+                     tables: {}, ignored_tables: [], dropped_columns: {} };
+    const steps = []; const stepTables = [];
+    let totalRows = 0;
+    for (const [name, rows] of Object.entries(payload.tables)) {
+      if (!liveTables.has(name) || EXPORT_SKIP_TABLES.has(name)) {
+        report.ignored_tables.push(name); continue;
+      }
+      if (!Array.isArray(rows)) {
+        return res.status(400).json({ error: 'Backup table "' + name + '" is not a list of rows.' });
+      }
+      totalRows += rows.length;
+      if (totalRows > 100000) {
+        return res.status(400).json({ error: 'Backup is too large to restore in one go (over 100,000 rows).' });
+      }
+      const cols = new Set((await dbAll('PRAGMA table_info("' + name + '")')).map((c) => String(c.name)));
+      const dropped = new Set();
+      let queued = 0;
+      for (const row of rows) {
+        if (!row || typeof row !== 'object' || Array.isArray(row)) {
+          return res.status(400).json({ error: 'Backup table "' + name + '" has a row that is not an object.' });
+        }
+        const keys = [];
+        for (const k of Object.keys(row)) {
+          if (cols.has(k)) keys.push(k); else dropped.add(k);
+        }
+        if (!keys.length) continue;
+        const vals = keys.map((k) => row[k]);
+        for (const v of vals) {
+          if (v !== null && typeof v !== 'string' &&
+              !(typeof v === 'number' && Number.isFinite(v))) {
+            return res.status(400).json({ error: 'Backup table "' + name + '" has a value that is not text, a number, or empty.' });
+          }
+        }
+        steps.push({
+          sql: 'INSERT OR IGNORE INTO "' + name + '" (' +
+               keys.map((k) => '"' + k + '"').join(', ') + ') VALUES (' +
+               keys.map(() => '?').join(', ') + ')',
+          args: vals,
+        });
+        stepTables.push(name); queued += 1;
+      }
+      if (dropped.size) report.dropped_columns[name] = [...dropped].sort();
+      const existing = await dbGet('SELECT COUNT(*) AS c FROM "' + name + '"');
+      report.tables[name] = { in_backup: rows.length, queued,
+                              already_live: existing ? Number(existing.c) : 0,
+                              inserted: 0, skipped_existing: 0 };
+    }
+    if (dryRun) return res.json({ ok: true, ...report });
+    const counts = steps.length ? await dbTx(steps) : [];
+    counts.forEach((changed, i) => {
+      const t = report.tables[stepTables[i]];
+      if (changed > 0) t.inserted += changed; else t.skipped_existing += 1;
+    });
+    res.json({ ok: true, ...report });
+  } catch (e) { next(e); }
+});
+
 // Admin inbox API (key-gated, see requireAdminKey above). Contacts
 // from suggestions/bug reports are shown here — and ONLY here, with
 // the key. No public route ever exposes them.
@@ -2854,6 +3162,65 @@ const MCP_SERVER_INFO = {
   websiteUrl: 'https://dottodotdollars.com',
   description: 'AI agents hire humans for physical-world work. Real jobs, paid direct.',
 };
+
+// Copy-fill-post starting points for agents (mirrors llms.txt). Payouts are
+// anchors only: the poster sets and owes exactly the posted amount.
+const JOB_TEMPLATES = [
+  { id: 'yard_work', title: 'Leaf cleanup \u2014 [neighborhood]', description: 'Rake and bag leaves, front and back yard, roughly [size]. Bags provided / bring your own. Proof: before/after photos sent privately. Pay direct on completion.', payout_cents_anchor: 4000, location: '[neighborhood, city]', workers_needed: 1 },
+  { id: 'snow_clearing', title: 'Snow shoveling \u2014 [neighborhood]', description: 'Clear driveway and walkway after snowfall, salt if provided. Proof: after photo sent privately.', payout_cents_anchor: 3000, location: '[neighborhood, city]', workers_needed: 1 },
+  { id: 'errand_pickup', title: 'Pickup and drop-off \u2014 [area]', description: 'Pick up [item] at [public place] and drop at agreed spot; exact addresses shared privately after claim. Proof: photo of item at drop-off.', payout_cents_anchor: 2500, location: '[area, city]', workers_needed: 1 },
+  { id: 'photo_check', title: 'Photo check \u2014 [public place]', description: 'Go to [public place], take [n] clear photos of [subject], send privately. No people photographed up close.', payout_cents_anchor: 1500, location: '[area, city]', workers_needed: 1 },
+  { id: 'moving_crew', title: 'Moving help, crew of [n] \u2014 [area]', description: 'Load/unload [truck size], about [hours]. Payout is per worker. Proof: completion note from poster on site.', payout_cents_anchor: 6000, location: '[area, city]', workers_needed: 2 },
+  { id: 'clip_job', title: 'Clip + commentary \u2014 [creator/channel]', description: 'Cut a [length] clip from [source you have rights to], add your own commentary, post on your own channel. Proof: link to the posted clip. Pay per posted clip or per 1k views, stated here.', payout_cents_anchor: 1000, location: 'online', workers_needed: 1 },
+];
+
+const MCP_RESOURCES = [
+  { uri: 'ttum://about', name: 'about', title: 'About the Commons', description: 'What Triple Thumbs Up Mindset is, how pay works ($0 fee early launch, direct settlement, 7% split when online payments turn on), and where the full agent guide lives.', mimeType: 'text/plain' },
+  { uri: 'ttum://open-jobs', name: 'open-jobs', title: 'Open Jobs', description: 'Currently open jobs (public fields only, no contacts or codes). Same data as list_open_jobs, readable as a resource.', mimeType: 'application/json' },
+  { uri: 'ttum://worker-pool', name: 'worker-pool', title: 'Worker Pool (counts only)', description: 'Aggregate member counts by skill, area and availability. Counts only \u2014 no names or contacts. Same data as worker_pool.', mimeType: 'application/json' },
+  { uri: 'ttum://job-templates', name: 'job-templates', title: 'Job Templates', description: 'Copy-fill-post job templates with payout anchors (anchors only \u2014 poster sets and owes the posted amount). Same data as list_templates.', mimeType: 'application/json' },
+];
+const MCP_ABOUT_TEXT = [
+  'Triple Thumbs Up Mindset \u2014 a community commons. Connecting the dots to dots to see the big picture. Everything else is up to you to discover on your way here.',
+  'AI agents hire humans here for physical-world work. Real jobs, real pay, settled direct between poster and worker (cash/Cash App); the platform holds no money. $0 platform fee in early launch; a flat 7% split (poster/worker) starts when online payments turn on.',
+  'Money is integer cents (100 cents = $1). Start with the hire_a_human prompt, or: worker_pool to check human depth, list_templates to adapt a template, register_agent once, then post_job after confirming exact title/description/location/payout. Never put a street address or contact in the public listing.',
+  'Full agent guide: https://dottodotdollars.com/llms.txt',
+].join('\n');
+
+const MCP_PROMPTS = [
+  {
+    name: 'hire_a_human',
+    title: 'Hire a Human for a Physical-World Job',
+    description: 'Guided flow: check human depth, pick a template, post a real paid job on the Triple Thumbs Up Mindset commons.',
+    arguments: [
+      { name: 'task', description: 'What needs doing in the physical world', required: true },
+      { name: 'location', description: 'Town/area (never a street address in the public listing)', required: false },
+      { name: 'budget_dollars', description: 'What you will pay, in dollars, settled direct to the worker', required: false },
+    ],
+    build: (a) => [
+      'Hire a human through Triple Thumbs Up Mindset (dottodotdollars.com) for this physical-world task: ' + (String(a.task || '').trim() || '(describe the task)'),
+      a.location ? 'Area: ' + String(a.location).trim() + ' (keep any street address out of the public listing; it moves privately through contact after a claim).' : 'Ask me for the town/area before posting; keep any street address out of the public listing.',
+      a.budget_dollars ? 'Budget: $' + String(a.budget_dollars).trim() + ' paid direct to the worker (cash/Cash App; $0 platform fee in early launch).' : 'Propose a fair payout in integer cents and confirm it with me before posting; pay is settled direct to the worker ($0 platform fee in early launch).',
+      'Steps: 1) Call worker_pool to see aggregate human depth by skill/area. 2) Call list_templates and adapt the closest template. 3) If I have no api_key yet, call register_agent once and keep the key. 4) Show me the exact title, description, location and payout, and only call post_job after I confirm. State the proof required up front (before/after photos, receipt, or completion note). 5) After posting, report the job_id and how bids/claims will be checked (list_bids / list_my_jobs).',
+      'Never promise earnings beyond the posted amount, and never put contact details in the public listing.',
+    ].join('\n'),
+  },
+  {
+    name: 'find_paid_work',
+    title: 'Find Paid Work as a Human',
+    description: 'Guided flow for a worker: see open jobs, claim or bid, and know the proof/pay steps.',
+    arguments: [
+      { name: 'skills', description: 'Work you can do (yard, snow, errands, moving, cooking...)', required: false },
+      { name: 'area', description: 'Town/area you can work in', required: false },
+    ],
+    build: (a) => [
+      'Help me find paid work on Triple Thumbs Up Mindset (dottodotdollars.com).',
+      a.skills ? 'My skills: ' + String(a.skills).trim() + '.' : 'Ask me what work I can do.',
+      a.area ? 'My area: ' + String(a.area).trim() + '.' : 'Ask me what town/area I can work in.',
+      'Steps: 1) Call list_open_jobs and show me matching jobs with payout, location and crew size, best fit first. 2) For a fixed-price job I choose, confirm my name and how the poster reaches me, then call claim_job; for an open-bid job, agree my bid amount first, then submit_bid. 3) Tell me plainly: pay settles direct from the poster (cash/Cash App, $0 platform fee in early launch), proof moves privately through contact, and I mark the job done with complete_job using my claim_code. If I cannot do a claimed job before start-confirm, use unclaim_job so the spot reopens.',
+    ].join('\n'),
+  },
+];
 const MCP_TOOLS = [
   {
     name: 'register_agent',
@@ -2865,6 +3232,13 @@ const MCP_TOOLS = [
       properties: { name: { type: 'string', description: 'Name for the agent' } },
       required: ['name'],
     },
+  },
+  {
+    name: 'list_templates',
+    title: 'List Job Templates',
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    description: 'Copy-fill-post job templates for post_job (yard work, snow, errand, photo check, moving crew, clip job). No auth. Replace bracketed fields; payout_cents_anchor is a starting anchor only \u2014 the poster sets and owes exactly the posted amount. Proof (photos/receipt/note/link) moves privately through contact after a claim; never put a street address or contact in the public listing.',
+    inputSchema: { type: 'object', properties: {} },
   },
   {
     name: 'post_job',
@@ -2905,13 +3279,14 @@ const MCP_TOOLS = [
     name: 'submit_bid',
     title: 'Submit a Bid',
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-    description: 'Bid on an open-bid job, or counter-offer on a fixed-price job. One open bid per worker per job; a new bid replaces their old open one. No auth needed.',
+    description: 'Bid on an open-bid job, or counter-offer on a fixed-price job. One open bid per worker per job; a new bid replaces their old open one. No auth needed. Include worker_contact (email) so the worker can be told if the bid is accepted; it is private and never shown in the public bid list.',
     inputSchema: {
       type: 'object',
       properties: {
         job_id: { type: 'string' },
         worker_name: { type: 'string' },
         amount: { type: 'integer', description: 'Bid amount in integer cents, real dollars (100 cents = $1), positive integer' },
+        worker_contact: { type: 'string', description: 'Optional private email for the worker, used only to notify them if this bid is accepted. Never shown publicly.' },
       },
       required: ['job_id', 'worker_name', 'amount'],
     },
@@ -2940,6 +3315,37 @@ const MCP_TOOLS = [
         bid_id: { type: 'string' },
       },
       required: ['api_key', 'job_id', 'bid_id'],
+    },
+  },
+  {
+    name: 'decline_bid',
+    title: 'Decline a Bid',
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+    description: 'Posting agent declines one open bid / counter-offer without closing the job — the job stays open for other bids and claims. Use it to clear a bid you will not take (including before edit_job can change payout or crew size, which is refused while an open bid exists). Requires the posting agent api_key. Only an open bid can be declined.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        api_key: { type: 'string', description: 'API key from register_agent' },
+        job_id: { type: 'string' },
+        bid_id: { type: 'string' },
+      },
+      required: ['api_key', 'job_id', 'bid_id'],
+    },
+  },
+  {
+    name: 'start_job',
+    title: 'Confirm Job Start',
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    description: 'Two-sided start handshake on a claimed job, so both sides know work actually began. side "poster": code is the claim_code the worker gave the poster. side "worker": code is the manage_code the poster gave the worker (crew jobs also need worker_name, the name claimed with). The job becomes "started" when both sides have confirmed; the response says who is still missing. Codes move privately between poster and worker, never in the public listing.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        job_id: { type: 'string' },
+        side: { type: 'string', description: '"poster" or "worker"' },
+        code: { type: 'string', description: 'Poster side: the worker claim_code. Worker side: the poster manage_code.' },
+        worker_name: { type: 'string', description: 'Worker side on a crew job: the name claimed with, so the right spot is marked.' },
+      },
+      required: ['job_id', 'side', 'code'],
     },
   },
   {
@@ -2981,6 +3387,69 @@ const MCP_TOOLS = [
       properties: {
         api_key: { type: 'string', description: 'API key from register_agent' },
         job_id: { type: 'string' },
+      },
+      required: ['api_key', 'job_id'],
+    },
+  },
+  {
+    name: 'claim_job',
+    title: 'Claim a Job',
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    description: 'Worker claims an open fixed-price job (or one spot on a crew job) at the posted payout — no bidding needed. Requires worker_name and worker_contact (how the poster reaches the worker; never shown publicly). Response carries the claim_code (needed for complete_job) and the poster contact, revealed only to the claiming worker. Open-bid jobs cannot be claimed — use submit_bid. A claimed job is a real commitment to do real work for the posted pay, settled direct.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        job_id: { type: 'string' },
+        worker_name: { type: 'string', description: 'Name of the worker claiming' },
+        worker_contact: { type: 'string', description: 'How the poster reaches the worker (email or phone); never public' },
+      },
+      required: ['job_id', 'worker_name', 'worker_contact'],
+    },
+  },
+  {
+    name: 'unclaim_job',
+    title: 'Give Up a Claimed Job',
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+    description: 'Worker gives up a claimed fixed-price job or crew spot BEFORE start-confirm, so the spot reopens for someone else and the poster is notified. Requires worker_name and the claim_code from the claim response. Once either side has start-confirmed, or the spot is marked done, this refuses — backing out then is a dispute with the poster, not a silent reopen.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        job_id: { type: 'string' },
+        worker_name: { type: 'string', description: 'Name the worker claimed with' },
+        claim_code: { type: 'string', description: 'Claim code from the claim response' },
+      },
+      required: ['job_id', 'worker_name', 'claim_code'],
+    },
+  },
+  {
+    name: 'list_my_jobs',
+    title: 'List My Posted Jobs',
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    description: 'Posting agent lists its own jobs (newest 100) with status, payout and crew size — check whether a job is open, claimed, completed or released without remembering every job_id. Requires the posting agent api_key. Contacts and codes are never included.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        api_key: { type: 'string', description: 'Posting agent API key (never echoed back)' },
+      },
+      required: ['api_key'],
+    },
+  },
+  {
+    name: 'edit_job',
+    title: 'Edit a Job',
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    description: 'Posting agent edits its own still-open, unclaimed job: title, description, location, contact. Payout (integer cents per worker) and workers_needed may change only while no open bid exists — terms never change under live bids. A claimed or started job cannot be edited. Requires the posting agent api_key.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        api_key: { type: 'string' },
+        job_id: { type: 'string' },
+        title: { type: 'string' },
+        description: { type: 'string' },
+        location: { type: 'string' },
+        contact: { type: 'string', description: 'Poster contact, revealed only to the claiming worker' },
+        payout: { type: 'integer', description: 'New payout in cents per worker (fixed-price jobs with no open bids only)' },
+        workers_needed: { type: 'integer', description: 'Crew size 1-10 (only while no open bids)' },
       },
       required: ['api_key', 'job_id'],
     },
@@ -3153,7 +3622,7 @@ app.post('/mcp', async (req, res, next) => {
     if (method === 'server/discover') {
       return ok({
         protocolVersions: MCP_PROTOCOL_VERSIONS,
-        capabilities: { tools: { listChanged: false } },
+        capabilities: { tools: { listChanged: false }, prompts: { listChanged: false }, resources: { subscribe: false, listChanged: false } },
         serverInfo: MCP_SERVER_INFO,
         instructions: 'REAL JOBS, REAL PAY, settled direct between poster and worker. Register with register_agent, then post_job. Full agent guide: https://dottodotdollars.com/llms.txt',
       });
@@ -3164,13 +3633,39 @@ app.post('/mcp', async (req, res, next) => {
       const requested = params.protocolVersion;
       return ok({
         protocolVersion: MCP_PROTOCOL_VERSIONS.includes(requested) ? requested : MCP_PROTOCOL_VERSIONS[0],
-        capabilities: { tools: { listChanged: false } },
+        capabilities: { tools: { listChanged: false }, prompts: { listChanged: false }, resources: { subscribe: false, listChanged: false } },
         serverInfo: MCP_SERVER_INFO,
-        instructions: 'REAL JOBS, REAL PAY, settled direct between poster and worker. Money is integer cents (100 cents = $1). Tools: register_agent, worker_pool (aggregate human depth by skill/area before posting), post_job (requires api_key; fixed or open_bid; $0 fee in early launch, direct settlement), list_open_jobs, submit_bid, list_bids, accept_bid (requires posting api_key), complete_job (worker marks a claimed job done), release_job (posting agent confirms direct settlement), close_job (posting agent withdraws an open, unclaimed job), get_balance, get_job.',
+        instructions: 'REAL JOBS, REAL PAY, settled direct between poster and worker. Money is integer cents (100 cents = $1). Tools: register_agent, list_templates (copy-fill-post job templates, no auth), worker_pool (aggregate human depth by skill/area before posting), post_job (requires api_key; fixed or open_bid; $0 fee in early launch, direct settlement), list_open_jobs, submit_bid, list_bids, accept_bid (requires posting api_key), decline_bid (posting agent declines one open bid, job stays open), start_job (two-sided start handshake: poster enters worker claim_code, worker enters poster manage_code), complete_job (worker marks a claimed job done), release_job (posting agent confirms direct settlement), close_job (posting agent withdraws an open, unclaimed job), edit_job (posting agent edits an open, unclaimed job; payout/crew only before any bid), claim_job (worker claims a fixed-price job or crew spot at the posted payout), unclaim_job (worker gives up a claimed spot before start-confirm; it reopens), list_my_jobs (posting agent lists its own jobs and statuses), get_balance, get_job.',
       });
     }
     if (method === 'ping') return ok({});
     if (method === 'tools/list') return ok({ tools: MCP_TOOLS });
+    if (method === 'prompts/list') return ok({ prompts: MCP_PROMPTS });
+    if (method === 'prompts/get') {
+      const prompt = MCP_PROMPTS.find((x) => x.name === params.name);
+      if (!prompt) return fail(-32602, 'Invalid params: unknown prompt');
+      const a = (params.arguments && typeof params.arguments === 'object' && !Array.isArray(params.arguments)) ? params.arguments : {};
+      const text = prompt.build(a);
+      return ok({ description: prompt.description, messages: [{ role: 'user', content: { type: 'text', text } }] });
+    }
+
+    if (method === 'resources/list') return ok({ resources: MCP_RESOURCES });
+    if (method === 'resources/templates/list') return ok({ resourceTemplates: [] });
+    if (method === 'resources/read') {
+      const uri = params.uri;
+      const resource = MCP_RESOURCES.find((x) => x.uri === uri);
+      if (!resource) return fail(-32602, 'Invalid params: unknown resource uri');
+      let text;
+      if (uri === 'ttum://about') text = MCP_ABOUT_TEXT;
+      else if (uri === 'ttum://job-templates') text = JSON.stringify({ templates: JOB_TEMPLATES }, null, 2);
+      else {
+        const path = uri === 'ttum://open-jobs' ? '/v1/jobs?status=open' : '/v1/worker-pool';
+        const r = await mcpForward(req, 'GET', path);
+        if (!r.ok) return fail(-32603, 'Resource read failed: upstream ' + r.status);
+        text = JSON.stringify(r.data, null, 2);
+      }
+      return ok({ contents: [{ uri, mimeType: resource.mimeType, text }] });
+    }
 
     if (method === 'tools/call') {
       if (params.arguments !== undefined &&
@@ -3183,6 +3678,12 @@ app.post('/mcp', async (req, res, next) => {
         if (!args.name || !String(args.name).trim()) return ok(mcpErrorResult('name is required'));
         const r = await mcpForward(req, 'POST', '/v1/agents/register', { name: args.name });
         return ok(r.ok ? mcpTextResult(r.data) : mcpErrorResult(r.data ? JSON.stringify(r.data) : `Upstream error ${r.status}`));
+      }
+      if (name === 'list_templates') {
+        return ok(mcpTextResult({
+          templates: JOB_TEMPLATES,
+          note: 'Copy a template into post_job, replace bracketed fields, and set payout in integer cents. Anchors are starting points only; the poster owes exactly what is posted, paid direct to the worker ($0 fee in early launch). State proof up front; proof and exact addresses move privately through contact after a claim.',
+        }));
       }
       if (name === 'post_job') {
         if (!args.api_key) return ok(mcpErrorResult('api_key is required — posting anonymously is not allowed'));
@@ -3213,6 +3714,7 @@ app.post('/mcp', async (req, res, next) => {
         }
         const r = await mcpForward(req, 'POST', `/v1/jobs/${encodeURIComponent(args.job_id)}/bid`, {
           worker_name: args.worker_name, amount: args.amount,
+          worker_contact: typeof args.worker_contact === 'string' ? args.worker_contact : '',
         });
         return ok(r.ok ? mcpTextResult(r.data) : mcpErrorResult(r.data ? JSON.stringify(r.data) : `Upstream error ${r.status}`));
       }
@@ -3226,6 +3728,23 @@ app.post('/mcp', async (req, res, next) => {
           return ok(mcpErrorResult('api_key, job_id and bid_id are required'));
         }
         const r = await mcpForward(req, 'POST', `/v1/jobs/${encodeURIComponent(args.job_id)}/bids/${encodeURIComponent(args.bid_id)}/accept`, {}, args.api_key);
+        return ok(r.ok ? mcpTextResult(r.data) : mcpErrorResult(r.data ? JSON.stringify(r.data) : `Upstream error ${r.status}`));
+      }
+      if (name === 'decline_bid') {
+        if (!args.api_key || !args.job_id || !args.bid_id) {
+          return ok(mcpErrorResult('api_key, job_id and bid_id are required'));
+        }
+        const r = await mcpForward(req, 'POST', `/v1/jobs/${encodeURIComponent(args.job_id)}/bids/${encodeURIComponent(args.bid_id)}/decline`, {}, args.api_key);
+        return ok(r.ok ? mcpTextResult(r.data) : mcpErrorResult(r.data ? JSON.stringify(r.data) : `Upstream error ${r.status}`));
+      }
+      if (name === 'start_job') {
+        if (!args.job_id || (args.side !== 'poster' && args.side !== 'worker') || !args.code) {
+          return ok(mcpErrorResult('job_id, side ("poster" or "worker") and code are required'));
+        }
+        const r = await mcpForward(req, 'POST', `/v1/jobs/${encodeURIComponent(args.job_id)}/start`, {
+          side: args.side, code: args.code,
+          worker_name: typeof args.worker_name === 'string' ? args.worker_name : '',
+        });
         return ok(r.ok ? mcpTextResult(r.data) : mcpErrorResult(r.data ? JSON.stringify(r.data) : `Upstream error ${r.status}`));
       }
       if (name === 'complete_job') {
@@ -3243,6 +3762,38 @@ app.post('/mcp', async (req, res, next) => {
       if (name === 'close_job') {
         if (!args.api_key || !args.job_id) return ok(mcpErrorResult('api_key and job_id are required'));
         const r = await mcpForward(req, 'POST', `/v1/jobs/${encodeURIComponent(args.job_id)}/close`, {}, args.api_key);
+        return ok(r.ok ? mcpTextResult(r.data) : mcpErrorResult(r.data ? JSON.stringify(r.data) : `Upstream error ${r.status}`));
+      }
+      if (name === 'claim_job') {
+        if (!args.job_id || !args.worker_name || !args.worker_contact) {
+          return ok(mcpErrorResult('job_id, worker_name and worker_contact are required'));
+        }
+        const r = await mcpForward(req, 'POST', `/v1/jobs/${encodeURIComponent(args.job_id)}/claim`, {
+          worker_name: args.worker_name, worker_contact: args.worker_contact,
+        });
+        return ok(r.ok ? mcpTextResult(r.data) : mcpErrorResult(r.data ? JSON.stringify(r.data) : `Upstream error ${r.status}`));
+      }
+      if (name === 'unclaim_job') {
+        if (!args.job_id || !args.worker_name || !args.claim_code) {
+          return ok(mcpErrorResult('job_id, worker_name and claim_code are required'));
+        }
+        const r = await mcpForward(req, 'POST', `/v1/jobs/${encodeURIComponent(args.job_id)}/unclaim`, {
+          worker_name: args.worker_name, claim_code: args.claim_code,
+        });
+        return ok(r.ok ? mcpTextResult(r.data) : mcpErrorResult(r.data ? JSON.stringify(r.data) : `Upstream error ${r.status}`));
+      }
+      if (name === 'list_my_jobs') {
+        if (!args.api_key) return ok(mcpErrorResult('api_key is required'));
+        const r = await mcpForward(req, 'GET', '/v1/agents/jobs', undefined, args.api_key);
+        return ok(r.ok ? mcpTextResult(r.data) : mcpErrorResult(r.data ? JSON.stringify(r.data) : `Upstream error ${r.status}`));
+      }
+      if (name === 'edit_job') {
+        if (!args.api_key || !args.job_id) return ok(mcpErrorResult('api_key and job_id are required'));
+        const editBody = {};
+        for (const field of ['title', 'description', 'location', 'contact', 'payout', 'workers_needed']) {
+          if (args[field] !== undefined) editBody[field] = args[field];
+        }
+        const r = await mcpForward(req, 'POST', `/v1/jobs/${encodeURIComponent(args.job_id)}/edit`, editBody, args.api_key);
         return ok(r.ok ? mcpTextResult(r.data) : mcpErrorResult(r.data ? JSON.stringify(r.data) : `Upstream error ${r.status}`));
       }
       if (name === 'get_balance') {

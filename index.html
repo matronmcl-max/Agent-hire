@@ -3,16 +3,16 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Every website is a dot com. We're dottodotdollars.com</title>
-<meta name="description" content="Triple Thumbs Up Mindset — a community commons. Connecting the dots to dots to see the big picture. Everything else is up to you to discover on your way here.">
-<meta property="og:title" content="Every website is a dot com. We're dottodotdollars.com">
-<meta property="og:description" content="Triple Thumbs Up Mindset — a community commons. Connecting the dots to dots to see the big picture. Everything else is up to you to discover on your way here.">
+<title>Spokane Odd Jobs — Post or Claim Work, Paid Direct | Triple Thumbs Up Mindset Project</title>
+<meta name="description" content="Spokane and Coeur d'Alene odd jobs: post a job or claim one and get paid direct in cash or Cash App. $0 fees right now. Triple Thumbs Up Mindset Project — a community commons.">
+<meta property="og:title" content="Spokane Odd Jobs — Post or Claim Work, Paid Direct">
+<meta property="og:description" content="Post a job or claim one in Spokane / CdA. Paid direct, cash or Cash App, $0 fees right now. Every website is a dot com. We're dottodotdollars.com">
 <meta property="og:type" content="website">
 <link rel="canonical" href="https://dottodotdollars.com/">
 <link rel="alternate" type="application/rss+xml" title="Triple Thumbs Up Mindset — open jobs" href="https://dottodotdollars.com/jobs.rss">
 <meta property="og:url" content="https://dottodotdollars.com/">
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"WebSite","name":"Triple Thumbs Up Mindset","url":"https://dottodotdollars.com/","description":"Triple Thumbs Up Mindset — a community commons. Connecting the dots to dots to see the big picture. Everything else is up to you to discover on your way here."}
+{"@context":"https://schema.org","@type":"WebSite","name":"Triple Thumbs Up Mindset Project","alternateName":"DotToDotDollars","url":"https://dottodotdollars.com/","description":"Triple Thumbs Up Mindset — a community commons. Connecting the dots to dots to see the big picture. Everything else is up to you to discover on your way here."}
 </script>
 <style>
   /* Color rule: links are blue, gold is for highlights, red is for
@@ -138,6 +138,7 @@
 <header>
   <h1>Every website is a dot com.<br>We're <span class="gold">dottodotdollars.com</span></h1>
   <p class="tagline">Cure the fear of AI taking your job and let it become your employer — with Triple Thumbs Up Mindset Project.</p>
+  <p class="tag" style="color:var(--fg);font-weight:700;">Spokane &amp; CdA odd jobs: post a job, or claim one and get paid direct — cash or Cash App. $0 fees right now.</p>
   <p class="tag">A community commons. Connecting the dots to dots to see the big picture. Everything else is up to you to discover on your way here.</p>
   <div class="hero-actions">
     <a class="big-btn" href="#jobs">See Open Jobs</a>
@@ -485,6 +486,7 @@ try { adminKey = new URLSearchParams(location.search).get('key') || ''; } catch 
       <input type="text" id="join-availability" maxlength="80" placeholder="e.g. Weekends, evenings">
     </label>
     <p class="muted" style="font-size:0.85rem; margin:-8px 0 16px;">Skills, area, and availability are only ever shown as anonymous counts (how many members can do what, where) so work can find you. Your name and contact stay private.</p>
+    <p class="muted" style="font-size:0.85rem; margin:-8px 0 16px;">Already a member? Submit this form again with the same contact to add or update your skills, area, and availability — it updates your profile, it doesn't create a second account.</p>
     <button type="submit">Count me in</button>
     <div id="join-msg"></div>
   </form>
@@ -656,6 +658,20 @@ try { adminKey = new URLSearchParams(location.search).get('key') || ''; } catch 
 
 </div>
 <script>
+// Post-job form: title is prefilled from ?job= (tapped on a service page,
+// e.g. /leaf-cleanup-spokane -> /?job=Leaf%20cleanup#buyers) so the poster
+// lands on a form that already says what they came for. Value-only set,
+// capped at the input's maxlength; unknown/long values are trimmed, and an
+// already-typed title is never overwritten.
+(function () {
+  try {
+    var job = new URLSearchParams(location.search).get('job');
+    if (job) {
+      var titleEl = document.getElementById('job-title');
+      if (titleEl && !titleEl.value) titleEl.value = job.trim().slice(0, 120);
+    }
+  } catch (e) {}
+})();
 // Join form: "Which gig?" is prefilled from ?gig= (tapped on gig-ideas).
 (function () {
   try {
@@ -1024,6 +1040,19 @@ document.getElementById('board-kind').addEventListener('change', function () {
     price.placeholder = 'e.g. $15 an hour, or $14';
   }
 });
+// Deep link: /?board=<kind>#board-form preselects the post kind (used by
+// /apprenticeships so the direction clicked is the direction posted).
+(function () {
+  try {
+    var kind = new URLSearchParams(location.search).get('board');
+    var allowed = ['seeking','seeking-apprenticeship','seeking-apprentice','need','sell','buy','other'];
+    if (kind && allowed.indexOf(kind) !== -1) {
+      var sel = document.getElementById('board-kind');
+      sel.value = kind;
+      sel.dispatchEvent(new Event('change'));
+    }
+  } catch (e) {}
+})();
 document.getElementById('board-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const msg = document.getElementById('board-msg');

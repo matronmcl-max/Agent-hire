@@ -127,6 +127,13 @@ See what's posted: https://dottodotdollars.com
   <div class="inner">
     <p>One file with every member, job, bid and ledger entry. Keep it somewhere safe &mdash; it has member contacts in it, same as this page. If the site or its database ever goes down, this file is how the club comes back.</p>
     <div class="actions"><a id="export-link" href="#" download><button type="button">Download backup</button></a></div>
+    <p style="margin-top:16px;">Restore from a backup file: pick the file, preview what would come back, then restore. Restoring only adds rows that are missing &mdash; it never overwrites or deletes anything already here, so running the same backup twice is harmless.</p>
+    <p><input type="file" id="import-file" accept="application/json,.json"></p>
+    <div class="actions">
+      <button type="button" id="import-preview">Preview restore</button>
+      <button type="button" id="import-run" disabled>Restore missing rows</button>
+    </div>
+    <p id="import-state"></p>
   </div>
 </details>
 
@@ -136,6 +143,58 @@ See what's posted: https://dottodotdollars.com
 (function () {
   var key = new URLSearchParams(location.search).get('key') || '';
   document.getElementById('export-link').href = '/v1/admin/export?key=' + encodeURIComponent(key);
+  // Backup restore: preview (dry run) first, restore second. The file
+  // is parsed here only to fail fast on a wrong pick; the server
+  // re-validates everything against the live schema.
+  var importBackup = null;
+  var importState = document.getElementById('import-state');
+  var importRun = document.getElementById('import-run');
+  function importSummary(data, verb) {
+    var lines = Object.keys(data.tables || {}).filter(function (t) {
+      return data.tables[t].in_backup > 0;
+    }).map(function (t) {
+      var r = data.tables[t];
+      return t + ': ' + r.in_backup + ' in backup, ' + r.already_live + ' already here' +
+        (verb === 'restored' ? ', ' + r.inserted + ' restored, ' + r.skipped_existing + ' already present' : '');
+    });
+    if ((data.ignored_tables || []).length) lines.push('Ignored (not part of the club data): ' + data.ignored_tables.join(', '));
+    return lines.length ? lines.join(' · ') : 'That backup has no rows in it.';
+  }
+  async function importPost(dryRun) {
+    var res = await fetch('/v1/admin/import?key=' + encodeURIComponent(key), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ backup: importBackup, dry_run: dryRun }),
+    });
+    var data = await res.json().catch(function () { return {}; });
+    if (!res.ok) throw new Error(data.error || 'Restore failed.');
+    return data;
+  }
+  document.getElementById('import-preview').addEventListener('click', async function () {
+    var file = document.getElementById('import-file').files[0];
+    importRun.disabled = true;
+    if (!file) { importState.textContent = 'Pick a backup file first.'; return; }
+    try {
+      importBackup = JSON.parse(await file.text());
+      var data = await importPost(true);
+      importState.textContent = 'Preview — nothing changed yet. ' + importSummary(data, 'preview');
+      importRun.disabled = false;
+    } catch (e) {
+      importBackup = null;
+      importState.textContent = e.message || 'That file could not be read as a backup.';
+    }
+  });
+  importRun.addEventListener('click', async function () {
+    if (!importBackup) return;
+    importRun.disabled = true;
+    importState.textContent = 'Restoring…';
+    try {
+      var data = await importPost(false);
+      importState.textContent = 'Done. ' + importSummary(data, 'restored');
+      load();
+    } catch (e) {
+      importState.textContent = e.message || 'Restore failed — nothing was changed.';
+    }
+  });
   var statusEl = document.getElementById('status');
 
   function esc(s) {
