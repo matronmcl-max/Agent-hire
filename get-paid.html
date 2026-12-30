@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Get Paid Online — DotToDotDollars</title>
+<meta name="description" content="Triple Thumbs Up Mindset Project — a community commons. Connecting the dots to dots to see the big picture. Everything else is up to you to discover on your way here.">
+<link rel="canonical" href="https://dottodotdollars.com/get-paid">
+<meta property="og:title" content="Get Paid Online — DotToDotDollars">
+<meta property="og:description" content="Triple Thumbs Up Mindset — a community commons. Connecting the dots to dots to see the big picture. Everything else is up to you to discover on your way here.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://dottodotdollars.com/get-paid">
+<style>
+  :root { --bg: #4a256e; --fg: #f5f0ff; --muted: #c9b8e0; --accent: #8ab4ff; --gold: #f2c94c; --card: #3a1d5a; --border: #7a5ab0; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--fg); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; line-height: 1.6; }
+  .wrap { max-width: 720px; margin: 0 auto; padding: 0 24px; }
+  header { padding: 64px 0 32px; text-align: center; }
+  header h1 { font-size: 2.2rem; letter-spacing: -1px; margin-bottom: 12px; }
+  header h1 .gold { color: var(--gold); }
+  header p { color: var(--muted); font-size: 1.15rem; }
+  section { padding: 36px 0; border-top: 1px solid var(--border); }
+  section h2 { margin-bottom: 12px; }
+  section p { color: var(--muted); margin-bottom: 16px; }
+  form { max-width: 560px; margin: 0 auto; background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 28px; }
+  form label { display: block; margin-bottom: 16px; font-size: 0.95rem; }
+  form input { width: 100%; margin-top: 6px; padding: 12px; border-radius: 8px; border: 1px solid var(--border); background: #341a52; color: var(--fg); font-size: 1rem; font-family: inherit; }
+  form button { width: 100%; background: var(--gold); color: #fff; border: none; padding: 16px; border-radius: 8px; font-weight: 700; font-size: 1.15rem; cursor: pointer; }
+  form button:hover { opacity: 0.9; }
+  form button:disabled { opacity: 0.5; cursor: default; }
+  .msg { text-align: center; margin-top: 16px; min-height: 1.5em; color: var(--gold); }
+  #banner { display: none; text-align: center; padding: 20px; margin-top: 24px; background: var(--card); border: 1px solid var(--gold); border-radius: 12px; color: var(--fg); }
+  .back { text-align: center; padding: 24px 0; }
+  .back a { color: var(--accent); }
+  footer { padding: 32px 0 48px; text-align: center; color: var(--muted); font-size: 0.9rem; border-top: 1px solid var(--border); }
+  footer a { color: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>Get paid <span class="gold">online</span></h1>
+  <p>Direct pay always works — however poster and worker agree, $0 fees right now. Online card payment is being set up: when it is on, the poster pays the job price, 7% stays with the commons, and the rest goes to the worker.</p>
+  <div id="banner"></div>
+</header>
+
+<section>
+  <h2>Workers: set up getting paid</h2>
+  <p>Stripe handles the ID and bank part — we never see your bank numbers. Use the same email or phone you joined the club with. Not a member yet? <a href="/#join" style="color:var(--accent)">Join free first</a>.</p>
+  <form id="onboard-form">
+    <label>Contact you joined with *
+      <input id="worker-contact" type="text" required placeholder="Email or phone">
+    </label>
+    <button type="submit" id="onboard-btn">Set up with Stripe →</button>
+    <p class="msg" id="onboard-msg"></p>
+  </form>
+</section>
+
+<section>
+  <h2>Posters: pay a job online</h2>
+  <p>Once a worker has claimed your job (or you accepted their bid) and they are set up above, you can pay by card. You need the job ID and the manage code you got when you posted.</p>
+  <form id="pay-form">
+    <label>Job ID *
+      <input id="job-id" type="text" required placeholder="job_...">
+    </label>
+    <label>Your manage code *
+      <input id="manage-code" type="text" required placeholder="The code from when you posted">
+    </label>
+    <button type="submit" id="pay-btn">Pay online →</button>
+    <p class="msg" id="pay-msg"></p>
+  </form>
+</section>
+
+<div class="back"><a href="/">← Back to the commons</a></div>
+
+<footer>
+  <a href="/">DotToDotDollars</a> — Triple Thumbs Up Mindset Project. Nobody screened out of the future.
+</footer>
+</div>
+<script>
+(function () {
+  var params = new URLSearchParams(location.search);
+  var banner = document.getElementById('banner');
+  var notes = {
+    success: 'Payment sent. Thank you — the worker gets the job price minus the commons 7%.',
+    cancelled: 'Payment cancelled — nothing was charged. Direct pay still works.',
+    return: 'Welcome back from Stripe. If Stripe said you are done, posters can pay you online once your payouts switch on.',
+    refresh: 'That Stripe link expired — start setup again below and you will get a fresh one.'
+  };
+  var key = params.get('payment') || params.get('stripe');
+  if (key && notes[key]) { banner.textContent = notes[key]; banner.style.display = 'block'; }
+
+  function wire(formId, btnId, msgId, run) {
+    var form = document.getElementById(formId);
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var btn = document.getElementById(btnId);
+      var msg = document.getElementById(msgId);
+      btn.disabled = true; msg.textContent = 'One moment…';
+      run().then(function (data) {
+        if (data.onboarding_url) { location.href = data.onboarding_url; return; }
+        if (data.checkout_url) { location.href = data.checkout_url; return; }
+        msg.textContent = data.note || 'Done.';
+        btn.disabled = false;
+      }).catch(function (err) {
+        msg.textContent = err.message;
+        btn.disabled = false;
+      });
+    });
+  }
+  function post(path, body) {
+    return fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json().then(function (d) {
+        if (!r.ok) throw new Error(d.error || 'Something went wrong — try again.');
+        return d;
+      }); });
+  }
+  wire('onboard-form', 'onboard-btn', 'onboard-msg', function () {
+    return post('/v1/stripe/connect/onboard', { contact: document.getElementById('worker-contact').value });
+  });
+  wire('pay-form', 'pay-btn', 'pay-msg', function () {
+    var id = document.getElementById('job-id').value.trim();
+    return post('/v1/jobs/' + encodeURIComponent(id) + '/pay-online',
+                { manage_code: document.getElementById('manage-code').value.trim() });
+  });
+})();
+</script>
+</body>
+</html>

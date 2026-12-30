@@ -57,6 +57,9 @@ app.use((req, res, next) => {
 // Backup restore carries job photos, so its body can be far bigger
 // than a job post. This route-scoped parser runs first (25 MB); the
 // global 2 MB parser below then skips the already-parsed body.
+// Stripe webhook: signature check needs the RAW body, byte for byte,
+// so this parser runs before the JSON one below.
+app.use('/v1/stripe/webhook', express.raw({ type: 'application/json', limit: '1mb' }));
 app.use('/v1/admin/import', express.json({ limit: '25mb' }));
 app.use(express.json({ limit: '2mb' }));
 // Malformed JSON bodies get a 400 (not a 500). For POST /mcp the
@@ -551,6 +554,19 @@ async function initSchema() {
     // duplicate job + duplicate member-alert emails. NULL = no key
     // supplied (the old behavior, every post is a new job).
     'ALTER TABLE jobs ADD COLUMN idempotency_key TEXT',
+    // Stripe online payments (Dec 30 2026, Mat approved): worker
+    // Connect Express account on the member row; payment state on
+    // the job row. All nullable/blank until online payments turn on
+    // (STRIPE_SECRET_KEY in Render env) — direct pay is untouched.
+    'ALTER TABLE members ADD COLUMN stripe_account_id TEXT',
+    'ALTER TABLE members ADD COLUMN stripe_payouts_enabled INTEGER NOT NULL DEFAULT 0',
+    'ALTER TABLE members ADD COLUMN stripe_details_submitted INTEGER NOT NULL DEFAULT 0',
+    "ALTER TABLE jobs ADD COLUMN stripe_session_id TEXT DEFAULT ''",
+    "ALTER TABLE jobs ADD COLUMN payment_status TEXT DEFAULT ''",
+    'ALTER TABLE jobs ADD COLUMN payment_amount_cents INTEGER',
+    'ALTER TABLE jobs ADD COLUMN application_fee_cents INTEGER',
+    "ALTER TABLE jobs ADD COLUMN stripe_worker_account_id TEXT DEFAULT ''",
+    "ALTER TABLE jobs ADD COLUMN paid_at TEXT DEFAULT ''",
   ]) { try { await dbRun(col); } catch (_) {} }
   // One job per (agent, idempotency_key). Partial index: keyless jobs
   // (NULL) never collide. This index, not the read-then-write check in
@@ -2244,6 +2260,270 @@ app.get('/v1/wallet', agentAuth, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+
+// ---------- Stripe online payments (Dec 30 2026, Mat approved) ----------
+// Design, plain:
+// - GATED: with no STRIPE_SECRET_KEY in the environment every Stripe
+//   endpoint answers "online payments not turned on yet" and nothing
+//   changes for anyone. Homepage copy stays $0 fees now / pay direct
+//   however poster and worker agree until Mat turns this on for real
+//   (keys in Render env + webhook registered + a test-mode run).
+// - Poster pays the job price by card through Stripe Checkout. The
+//   commons' flat 7% is application_fee_amount; the rest transfers
+//   to the worker's Connect Express account (destination charge).
+//   Stripe's own card fee comes out of the platform side, as usual
+//   for destination charges — the worker's transfer is price - 7%.
+// - HONEST BLOCK: if the worker has not finished Connect onboarding
+//   (no account, or payouts not enabled), checkout is REFUSED with a
+//   plain message. Money never silently routes to Mat/platform
+//   instead of the worker. Direct pay stays open either way.
+// - Crew jobs (workers_needed > 1) are refused online for now: one
+//   checkout per worker spot is a later step, direct pay covers crews.
+// - Keys live ONLY in env: STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET,
+//   optional STRIPE_PUBLISHABLE_KEY. Never in code/repo/logs/chat.
+const STRIPE_OFF_MSG = 'Online payments are not turned on yet. Pay direct, however poster and worker agree — $0 fees right now.';
+function stripeClient() {
+  const key = process.env.STRIPE_SECRET_KEY;
+  if (!key) return null;
+  return require('stripe')(key);
+}
+function stripeBaseUrl() {
+  return String(process.env.PUBLIC_BASE_URL || 'https://dottodotdollars.com').replace(/\/+$/, '');
+}
+// Member identity here is the contact they joined with — the same
+// identifier join/claim-tag already trust (no passwords in the
+// commons yet). Onboarding links only let that member finish their
+// own Stripe setup; they expose no money and no other member.
+async function memberForStripe(res, contact) {
+  if (!contact || !String(contact).trim()) {
+    res.status(400).json({ error: 'contact is required — the email or phone you joined with' });
+    return null;
+  }
+  const member = await earliestMemberByContact(contact);
+  if (!member) {
+    res.status(404).json({ error: 'No member found for that contact — join the club first, then set up getting paid.' });
+    return null;
+  }
+  return member;
+}
+async function refreshStripeMemberState(stripe, member) {
+  if (!member.stripe_account_id) return member;
+  const acct = await stripe.accounts.retrieve(member.stripe_account_id);
+  const payouts = acct.payouts_enabled ? 1 : 0;
+  const details = acct.details_submitted ? 1 : 0;
+  await dbRun('UPDATE members SET stripe_payouts_enabled = ?, stripe_details_submitted = ? WHERE id = ?',
+              [payouts, details, member.id]);
+  return { ...member, stripe_payouts_enabled: payouts, stripe_details_submitted: details };
+}
+
+app.get('/v1/stripe/config', (req, res) => {
+  const on = !!process.env.STRIPE_SECRET_KEY;
+  res.json({ online_payments: on,
+             publishable_key: on ? (process.env.STRIPE_PUBLISHABLE_KEY || null) : null,
+             fee_rate: PLATFORM_FEE_RATE,
+             note: on ? 'Online payment is on: poster pays the job price by card, 7% stays with the commons, the rest goes to the worker.'
+                      : STRIPE_OFF_MSG });
+});
+
+// Worker Connect Express onboarding: create the account once, store
+// its id on the member, hand back a Stripe-hosted setup link.
+app.post('/v1/stripe/connect/onboard', rateLimit('stripe-onboard'), async (req, res, next) => {
+  try {
+    const stripe = stripeClient();
+    if (!stripe) return res.status(503).json({ error: STRIPE_OFF_MSG, online_payments: false });
+    if (await freezeBlocked(req, res)) return;
+    const member = await memberForStripe(res, (req.body || {}).contact);
+    if (!member) return;
+    let accountId = member.stripe_account_id;
+    if (!accountId) {
+      const acct = await stripe.accounts.create({
+        type: 'express',
+        email: /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(member.contact).trim()) ? String(member.contact).trim() : undefined,
+        capabilities: { transfers: { requested: true } },
+        metadata: { member_id: member.id, source: 'dottodotdollars.com' },
+      });
+      accountId = acct.id;
+      // Guard: only the first writer stores an account id, so two
+      // simultaneous taps cannot orphan one account and keep another.
+      const stored = await dbRun("UPDATE members SET stripe_account_id = ? WHERE id = ? AND (stripe_account_id IS NULL OR stripe_account_id = '')",
+                                 [accountId, member.id]);
+      if (!stored) {
+        const fresh = await dbGet('SELECT * FROM members WHERE id = ?', [member.id]);
+        accountId = fresh.stripe_account_id;
+      }
+    }
+    const link = await stripe.accountLinks.create({
+      account: accountId,
+      type: 'account_onboarding',
+      refresh_url: stripeBaseUrl() + '/get-paid?stripe=refresh',
+      return_url: stripeBaseUrl() + '/get-paid?stripe=return',
+    });
+    res.json({ ok: true, onboarding_url: link.url,
+               note: 'Finish setup on Stripe (ID + bank). Then posters can pay you online; until then, direct pay works as always.' });
+  } catch (e) {
+    if (e && e.type && String(e.type).startsWith('Stripe')) {
+      return res.status(502).json({ error: 'Stripe could not start setup just now — try again in a few minutes. Direct pay still works.' });
+    }
+    next(e);
+  }
+});
+
+// Worker payout readiness, by the contact they joined with.
+app.post('/v1/stripe/connect/status', rateLimit('stripe-status'), async (req, res, next) => {
+  try {
+    const stripe = stripeClient();
+    if (!stripe) return res.status(503).json({ error: STRIPE_OFF_MSG, online_payments: false });
+    const member = await memberForStripe(res, (req.body || {}).contact);
+    if (!member) return;
+    if (!member.stripe_account_id) {
+      return res.json({ ok: true, onboarded: false, payouts_enabled: false,
+                        note: 'Not set up for online payment yet — start setup, or keep getting paid direct.' });
+    }
+    const fresh = await refreshStripeMemberState(stripe, member);
+    res.json({ ok: true, onboarded: true,
+               details_submitted: !!fresh.stripe_details_submitted,
+               payouts_enabled: !!fresh.stripe_payouts_enabled,
+               note: fresh.stripe_payouts_enabled
+                 ? 'Ready: posters can pay you online.'
+                 : 'Setup started but not finished — Stripe still needs something from you before payouts can land.' });
+  } catch (e) {
+    if (e && e.type && String(e.type).startsWith('Stripe')) {
+      return res.status(502).json({ error: 'Stripe could not answer just now — try again in a few minutes.' });
+    }
+    next(e);
+  }
+});
+
+// Poster pays an accepted job online. Auth = posterAuth (manage_code
+// or posting agent's X-API-Key), same as bid accept. The worker is
+// whoever claimed / won the bid; they must be a member with Connect
+// payouts enabled or checkout is refused (see design note above).
+app.post('/v1/jobs/:id/pay-online', codeAttemptGuard('job-pay-online'), async (req, res, next) => {
+  try {
+    const stripe = stripeClient();
+    if (!stripe) return res.status(503).json({ error: STRIPE_OFF_MSG, online_payments: false });
+    const job = await dbGet('SELECT * FROM jobs WHERE id = ?', [req.params.id]);
+    if (!job) return res.status(404).json({ error: 'Job not found' });
+    const poster = await posterAuth(req, res, job);
+    if (!poster) return;
+    if (job.payment_status === 'paid') {
+      return res.status(409).json({ error: 'This job was already paid online.' });
+    }
+    if (!['claimed', 'started', 'completed'].includes(job.status)) {
+      return res.status(409).json({ error: `Job is ${job.status} — online payment opens once a worker has claimed it or a bid is accepted.` });
+    }
+    if (Number(job.workers_needed || 1) > 1) {
+      return res.status(409).json({ error: 'Crew jobs pay direct for now — online payment is one worker at a time and crews are not wired yet.' });
+    }
+    const amount = Number(job.payout || 0);
+    if (!Number.isInteger(amount) || amount < 50) {
+      return res.status(409).json({ error: 'This job has no online-payable price (Stripe needs at least $0.50). Pay direct instead.' });
+    }
+    // Who is the worker? Claim contact first, else the accepted bid's.
+    let workerContact = String(job.claim_contact || '').trim();
+    if (!workerContact) {
+      const bid = await dbGet("SELECT worker_contact FROM bids WHERE job_id = ? AND status = 'accepted' ORDER BY created_at DESC LIMIT 1", [job.id]);
+      workerContact = bid ? String(bid.worker_contact || '').trim() : '';
+    }
+    const workerMember = workerContact ? await earliestMemberByContact(workerContact) : null;
+    if (!workerMember || !workerMember.stripe_account_id) {
+      return res.status(409).json({
+        error: 'The worker is not set up to get paid online yet, so checkout is closed for this job — the money would have nowhere honest to go. Pay direct, however you both agree, or ask the worker to finish setup at dottodotdollars.com/get-paid.',
+        worker_onboarded: false });
+    }
+    const freshWorker = await refreshStripeMemberState(stripe, workerMember);
+    if (!freshWorker.stripe_payouts_enabled) {
+      return res.status(409).json({
+        error: 'The worker started online-pay setup but Stripe has not enabled their payouts yet, so checkout is closed for this job. Pay direct, however you both agree, or ask the worker to finish setup at dottodotdollars.com/get-paid.',
+        worker_onboarded: false });
+    }
+    const fee = Math.round(amount * PLATFORM_FEE_RATE);
+    const session = await stripe.checkout.sessions.create({
+      mode: 'payment',
+      line_items: [{
+        quantity: 1,
+        price_data: {
+          currency: 'usd',
+          unit_amount: amount,
+          product_data: { name: 'Job: ' + String(job.title || 'commons job').slice(0, 120),
+                          description: 'Triple Thumbs Up Mindset Project — 7% stays with the commons, the rest goes to the worker.' },
+        },
+      }],
+      payment_intent_data: {
+        application_fee_amount: fee,
+        transfer_data: { destination: freshWorker.stripe_account_id },
+        metadata: { job_id: job.id },
+      },
+      metadata: { job_id: job.id },
+      success_url: stripeBaseUrl() + '/get-paid?payment=success&job=' + encodeURIComponent(job.id),
+      cancel_url: stripeBaseUrl() + '/get-paid?payment=cancelled&job=' + encodeURIComponent(job.id),
+    });
+    await dbRun(`UPDATE jobs SET stripe_session_id = ?, payment_status = 'checkout_created',
+                 payment_amount_cents = ?, application_fee_cents = ?, stripe_worker_account_id = ?
+                 WHERE id = ? AND (payment_status IS NULL OR payment_status != 'paid')`,
+                [session.id, amount, fee, freshWorker.stripe_account_id, job.id]);
+    res.json({ ok: true, checkout_url: session.url, amount_cents: amount,
+               application_fee_cents: fee, worker_gets_cents: amount - fee,
+               note: 'Poster pays the job price; 7% stays with the commons, the rest transfers to the worker.' });
+  } catch (e) {
+    if (e && e.type && String(e.type).startsWith('Stripe')) {
+      return res.status(502).json({ error: 'Stripe could not open checkout just now — try again in a few minutes, or pay direct.' });
+    }
+    next(e);
+  }
+});
+
+// Stripe webhook: the ONLY place payment_status becomes 'paid'.
+// Signature-verified with STRIPE_WEBHOOK_SECRET; idempotent — the
+// guarded UPDATE means a replayed event records nothing twice.
+app.post('/v1/stripe/webhook', async (req, res, next) => {
+  try {
+    const stripe = stripeClient();
+    const secret = process.env.STRIPE_WEBHOOK_SECRET;
+    if (!stripe || !secret) {
+      return res.status(503).json({ error: STRIPE_OFF_MSG, online_payments: false });
+    }
+    let event;
+    try {
+      event = stripe.webhooks.constructEvent(req.body, req.header('stripe-signature'), secret);
+    } catch (_) {
+      return res.status(400).json({ error: 'Webhook signature check failed' });
+    }
+    const obj = (event.data && event.data.object) || {};
+    if (event.type === 'checkout.session.completed' && obj.payment_status === 'paid') {
+      const jobId = obj.metadata && obj.metadata.job_id;
+      if (jobId) {
+        const changed = await dbRun(
+          `UPDATE jobs SET payment_status = 'paid', paid_at = ?, stripe_session_id = ?
+           WHERE id = ? AND (payment_status IS NULL OR payment_status != 'paid')`,
+          [now(), obj.id, jobId]);
+        if (changed) {
+          const job = await dbGet('SELECT payment_amount_cents, application_fee_cents, stripe_worker_account_id FROM jobs WHERE id = ?', [jobId]);
+          await dbRun(`INSERT INTO ledger (job_id, actor_from, actor_to, amount, kind, created_at)
+                       VALUES (?, 'stripe_checkout', ?, ?, 'stripe_job_paid', ?)`,
+                      [jobId, (job && job.stripe_worker_account_id) || 'worker',
+                       Number((job && job.payment_amount_cents) || obj.amount_total || 0), now()]);
+          if (job && Number(job.application_fee_cents) > 0) {
+            await dbRun(`INSERT INTO ledger (job_id, actor_from, actor_to, amount, kind, created_at)
+                         VALUES (?, 'stripe_checkout', 'platform', ?, 'stripe_application_fee', ?)`,
+                        [jobId, Number(job.application_fee_cents), now()]);
+          }
+        }
+      }
+    } else if (event.type === 'checkout.session.expired') {
+      const jobId = obj.metadata && obj.metadata.job_id;
+      if (jobId) {
+        await dbRun(`UPDATE jobs SET payment_status = 'checkout_expired'
+                     WHERE id = ? AND payment_status = 'checkout_created'`, [jobId]);
+      }
+    } else if (event.type === 'account.updated' && obj.id) {
+      await dbRun('UPDATE members SET stripe_payouts_enabled = ?, stripe_details_submitted = ? WHERE stripe_account_id = ?',
+                  [obj.payouts_enabled ? 1 : 0, obj.details_submitted ? 1 : 0, obj.id]);
+    }
+    res.json({ received: true });
+  } catch (e) { next(e); }
+});
+
 // Club join: someone signs up via the landing page form.
 app.post('/v1/join', rateLimit('join'), async (req, res, next) => {
   try {
@@ -3897,6 +4177,7 @@ app.get('/symbiote', (req, res) => res.sendFile(path.join(__dirname, 'symbiote.h
 app.get('/lesson-1', (req, res) => res.sendFile(path.join(__dirname, 'lesson-1.html')));
 app.get('/suggestions', (req, res) => res.sendFile(path.join(__dirname, 'suggestions.html')));
 app.get('/message-mat', (req, res) => res.sendFile(path.join(__dirname, 'message-mat.html')));
+app.get('/get-paid', (req, res) => res.sendFile(path.join(__dirname, 'get-paid.html')));
 app.get('/bug-report', (req, res) => res.sendFile(path.join(__dirname, 'bug-report.html')));
 app.get('/chat', (req, res) => res.sendFile(path.join(__dirname, 'chat.html')));
 
