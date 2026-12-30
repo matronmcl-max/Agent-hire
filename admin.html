@@ -65,6 +65,7 @@
   <div class="inner">
     <p>Open board posts, newest first. Take down spam or stale posts here — posters can also remove their own with their remove code.</p>
     <div id="board-list"></div>
+    <div id="board-closed-list"></div>
   </div>
 </details>
 
@@ -73,6 +74,8 @@
   <div class="inner">
     <p>Every lobby message, newest first. Delete junk here directly — no report needed. One strike: delete + ban the sender.</p>
     <div id="chat-list"></div>
+    <div id="chat-removed-list"></div>
+    <div id="chat-bans-list"></div>
   </div>
 </details>
 
@@ -249,6 +252,9 @@ See what's posted: https://dottodotdollars.com
     var members = data.members || [];
     var boardPosts = data.board_posts || [];
     var chatMessages = data.chat_messages || [];
+    var chatDeleted = data.chat_deleted || [];
+    var chatBans = data.chat_bans || [];
+    var boardClosed = data.board_closed || [];
     document.getElementById('summary').innerHTML =
       '<span class="chip"><b>' + members.length + '</b> members</span>'
       + '<span class="chip"><b>' + members.filter(function(m){return m.tag;}).length + '</b> with tags</span>'
@@ -297,6 +303,28 @@ See what's posted: https://dottodotdollars.com
             + '</div></div>';
         }).join('')
       : '<p class="empty">No lobby messages yet.</p>';
+    document.getElementById('chat-removed-list').innerHTML = chatDeleted.length
+      ? '<h3>Removed messages — undo</h3>' + chatDeleted.map(function (m) {
+          var who = m.tag ? '@' + m.tag : (m.display_name || 'Guest');
+          return '<div class="item read"><p class="text">' + esc(m.text) + '</p>'
+            + '<p class="meta">' + ['From: ' + who, 'Removed ' + fmtDate(m.deleted_at)].map(esc).join(' · ') + '</p>'
+            + '<div class="actions"><button data-undo-action="chat/restore" data-undo-id="' + esc(m.id) + '" data-undo-kind="message_id">Undo — put message back</button></div></div>';
+        }).join('')
+      : '';
+    document.getElementById('chat-bans-list').innerHTML = chatBans.length
+      ? '<h3>Banned senders — undo</h3>' + chatBans.map(function (b) {
+          return '<div class="item read"><p class="text">' + esc(b.name_key || 'Guest') + '</p>'
+            + '<p class="meta">' + [b.reason || '', 'Banned ' + fmtDate(b.created_at)].filter(Boolean).map(esc).join(' · ') + '</p>'
+            + '<div class="actions"><button data-undo-action="chat/unban" data-undo-id="' + esc(b.id) + '" data-undo-kind="id">Undo — lift ban</button></div></div>';
+        }).join('')
+      : '';
+    document.getElementById('board-closed-list').innerHTML = boardClosed.length
+      ? '<h3>Taken down — undo</h3>' + boardClosed.map(function (p) {
+          return '<div class="item read"><p class="text">' + esc(p.title) + '</p>'
+            + '<p class="meta">' + [p.kind, p.name, fmtDate(p.created_at)].filter(Boolean).map(esc).join(' · ') + '</p>'
+            + '<div class="actions"><button data-undo-action="board/reopen" data-undo-id="' + esc(p.id) + '" data-undo-kind="id">Undo — put post back</button></div></div>';
+        }).join('')
+      : '';
     document.getElementById('reports-list').innerHTML = reports.length
       ? reports.map(function (r) {
           var handled = !!r.handled_at;
@@ -416,6 +444,25 @@ See what's posted: https://dottodotdollars.com
       } catch (err3) {
         statusEl.textContent = 'Something went wrong — please try again in a few minutes.';
         chatBtn.disabled = false;
+      }
+      return;
+    }
+    var undoBtn = e.target.closest('button[data-undo-action]');
+    if (undoBtn) {
+      undoBtn.disabled = true;
+      try {
+        var ubody = {};
+        ubody[undoBtn.getAttribute('data-undo-kind')] = undoBtn.getAttribute('data-undo-id');
+        var ures = await fetch('/v1/admin/' + undoBtn.getAttribute('data-undo-action') + '?key=' + encodeURIComponent(key), {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(ubody)
+        });
+        if (!ures.ok) throw new Error('undo failed');
+        statusEl.textContent = 'Undone.';
+        await load();
+      } catch (uerr) {
+        statusEl.textContent = 'Undo did not go through — try again.';
+        undoBtn.disabled = false;
       }
       return;
     }

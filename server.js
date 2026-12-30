@@ -2898,7 +2898,15 @@ app.get('/v1/admin/inbox', async (req, res, next) => {
     const chat_messages = await dbAll(`SELECT id, display_name, tag, is_member, text, created_at
       FROM chat_messages WHERE deleted_at IS NULL OR deleted_at = ''
       ORDER BY created_at DESC LIMIT 100`);
-    res.json({ suggestions, bug_reports, chat_reports, members, board_posts, chat_messages });
+    // Undo lists (Mat, Dec 30 2026): removed lobby messages, banned
+    // senders, and taken-down board posts, each restorable.
+    const chat_deleted = await dbAll(`SELECT id, display_name, tag, is_member, text, created_at, deleted_at
+      FROM chat_messages WHERE deleted_at IS NOT NULL AND deleted_at != ''
+      ORDER BY deleted_at DESC LIMIT 50`);
+    const chat_bans = await dbAll('SELECT id, name_key, reason, created_at FROM chat_bans ORDER BY created_at DESC LIMIT 50');
+    const board_closed = await dbAll(`SELECT id, name, kind, title, description, price, location, contact, status, created_at
+      FROM board_posts WHERE status = 'closed' ORDER BY created_at DESC LIMIT 50`);
+    res.json({ suggestions, bug_reports, chat_reports, members, board_posts, chat_messages, chat_deleted, chat_bans, board_closed });
   } catch (e) { next(e); }
 });
 // Chat moderation (key-gated, Mat only — zero tolerance, one strike):
@@ -2973,6 +2981,35 @@ app.post('/v1/admin/chat/dismiss-report', async (req, res, next) => {
     const { id } = req.body || {};
     if (!id) return res.status(400).json({ error: 'id is required' });
     await dbRun('UPDATE chat_reports SET handled_at = ? WHERE id = ?', [now(), String(id)]);
+    res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+// Undo (Mat, Dec 30 2026): restore a deleted lobby message, lift a
+// ban, or put a taken-down board post back. Key-gated like the rest.
+app.post('/v1/admin/chat/restore', async (req, res, next) => {
+  try {
+    if (!requireAdminKey(req, res)) return;
+    const { message_id } = req.body || {};
+    if (!message_id) return res.status(400).json({ error: 'message_id is required' });
+    await dbRun("UPDATE chat_messages SET deleted_at = '' WHERE id = ?", [String(message_id)]);
+    res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+app.post('/v1/admin/chat/unban', async (req, res, next) => {
+  try {
+    if (!requireAdminKey(req, res)) return;
+    const { id } = req.body || {};
+    if (!id) return res.status(400).json({ error: 'id is required' });
+    await dbRun('DELETE FROM chat_bans WHERE id = ?', [String(id)]);
+    res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+app.post('/v1/admin/board/reopen', async (req, res, next) => {
+  try {
+    if (!requireAdminKey(req, res)) return;
+    const { id } = req.body || {};
+    if (!id) return res.status(400).json({ error: 'id is required' });
+    await dbRun("UPDATE board_posts SET status = 'open' WHERE id = ?", [String(id)]);
     res.json({ ok: true });
   } catch (e) { next(e); }
 });
