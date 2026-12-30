@@ -2895,7 +2895,10 @@ app.get('/v1/admin/inbox', async (req, res, next) => {
         last_activity: [t1, t2, t3, t4, t5, t6].filter(Boolean).sort().pop() || null,
       });
     }
-    res.json({ suggestions, bug_reports, chat_reports, members, board_posts });
+    const chat_messages = await dbAll(`SELECT id, display_name, tag, is_member, text, created_at
+      FROM chat_messages WHERE deleted_at IS NULL OR deleted_at = ''
+      ORDER BY created_at DESC LIMIT 100`);
+    res.json({ suggestions, bug_reports, chat_reports, members, board_posts, chat_messages });
   } catch (e) { next(e); }
 });
 // Chat moderation (key-gated, Mat only — zero tolerance, one strike):

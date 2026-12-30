@@ -69,6 +69,14 @@
 </details>
 
 <details>
+  <summary>Lobby chat messages</summary>
+  <div class="inner">
+    <p>Every lobby message, newest first. Delete junk here directly — no report needed. One strike: delete + ban the sender.</p>
+    <div id="chat-list"></div>
+  </div>
+</details>
+
+<details>
   <summary>Bad-behavior reports</summary>
   <div class="inner">
     <p>Chat room reports. One strike: delete the message and ban the sender — no warnings. Newest first.</p>
@@ -240,6 +248,7 @@ See what's posted: https://dottodotdollars.com
     var reports = data.chat_reports || [];
     var members = data.members || [];
     var boardPosts = data.board_posts || [];
+    var chatMessages = data.chat_messages || [];
     document.getElementById('summary').innerHTML =
       '<span class="chip"><b>' + members.length + '</b> members</span>'
       + '<span class="chip"><b>' + members.filter(function(m){return m.tag;}).length + '</b> with tags</span>'
@@ -277,6 +286,17 @@ See what's posted: https://dottodotdollars.com
             + '<div class="actions"><button data-board-close="' + esc(p.id) + '">Take this post down</button></div></div>';
         }).join('')
       : '<p class="empty">Nothing on the board right now.</p>';
+    document.getElementById('chat-list').innerHTML = chatMessages.length
+      ? chatMessages.map(function (m) {
+          var who = m.tag ? '@' + m.tag : (m.display_name || 'Guest');
+          return '<div class="item"><p class="text">' + esc(m.text) + '</p>'
+            + '<p class="meta">' + ['From: ' + who, m.is_member ? 'member' : 'guest', fmtDate(m.created_at)].map(esc).join(' · ') + '</p>'
+            + '<div class="actions">'
+            + '<button data-chat-action="ban" data-id="' + esc(m.id) + '">Delete + ban sender (one strike)</button>'
+            + '<button data-chat-action="delete" data-id="' + esc(m.id) + '">Delete message only</button>'
+            + '</div></div>';
+        }).join('')
+      : '<p class="empty">No lobby messages yet.</p>';
     document.getElementById('reports-list').innerHTML = reports.length
       ? reports.map(function (r) {
           var handled = !!r.handled_at;
