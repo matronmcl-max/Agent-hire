@@ -2308,9 +2308,17 @@ async function memberForStripe(res, contact) {
 }
 async function refreshStripeMemberState(stripe, member) {
   if (!member.stripe_account_id) return member;
-  const acct = await stripe.accounts.retrieve(member.stripe_account_id);
-  const payouts = acct.payouts_enabled ? 1 : 0;
-  const details = acct.details_submitted ? 1 : 0;
+  // Accounts v2 (Dec 30, 2026): Stripe refuses v1 account creation
+  // for new Connect integrations. Worker = recipient configuration;
+  // ready when stripe_transfers capability is active.
+  const acct = await stripe.v2.core.accounts.retrieve(member.stripe_account_id,
+    { include: ['configuration.recipient', 'requirements'] });
+  const cap = acct.configuration && acct.configuration.recipient &&
+    acct.configuration.recipient.capabilities &&
+    acct.configuration.recipient.capabilities.stripe_balance &&
+    acct.configuration.recipient.capabilities.stripe_balance.stripe_transfers;
+  const payouts = cap && cap.status === 'active' ? 1 : 0;
+  const details = payouts;
   await dbRun('UPDATE members SET stripe_payouts_enabled = ?, stripe_details_submitted = ? WHERE id = ?',
               [payouts, details, member.id]);
   return { ...member, stripe_payouts_enabled: payouts, stripe_details_submitted: details };
@@ -2336,10 +2344,23 @@ app.post('/v1/stripe/connect/onboard', rateLimit('stripe-onboard'), async (req, 
     if (!member) return;
     let accountId = member.stripe_account_id;
     if (!accountId) {
-      const acct = await stripe.accounts.create({
-        type: 'express',
-        email: /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(member.contact).trim()) ? String(member.contact).trim() : undefined,
-        capabilities: { transfers: { requested: true } },
+      // Accounts v2 recipient. Mat approved Dec 30, 2026: commons
+      // carries Stripe fees + negative-balance risk (required for
+      // recipient-only accounts); 7% covers it, no upfront money.
+      const contactEmail = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(member.contact).trim())
+        ? String(member.contact).trim() : null;
+      if (!contactEmail) {
+        return res.status(400).json({ error: 'Online pay setup needs an email contact — rejoin with your email, or keep getting paid direct.' });
+      }
+      const acct = await stripe.v2.core.accounts.create({
+        contact_email: contactEmail,
+        display_name: String(member.name || contactEmail).slice(0, 80),
+        dashboard: 'express',
+        identity: { country: 'US' },
+        configuration: { recipient: { capabilities: {
+          stripe_balance: { stripe_transfers: { requested: true } } } } },
+        defaults: { responsibilities: {
+          fees_collector: 'application', losses_collector: 'application' } },
         metadata: { member_id: member.id, source: 'dottodotdollars.com' },
       });
       accountId = acct.id;
@@ -2352,11 +2373,13 @@ app.post('/v1/stripe/connect/onboard', rateLimit('stripe-onboard'), async (req, 
         accountId = fresh.stripe_account_id;
       }
     }
-    const link = await stripe.accountLinks.create({
+    const link = await stripe.v2.core.accountLinks.create({
       account: accountId,
-      type: 'account_onboarding',
-      refresh_url: stripeBaseUrl() + '/get-paid?stripe=refresh',
-      return_url: stripeBaseUrl() + '/get-paid?stripe=return',
+      use_case: { type: 'account_onboarding', account_onboarding: {
+        configurations: ['recipient'],
+        refresh_url: stripeBaseUrl() + '/get-paid?stripe=refresh',
+        return_url: stripeBaseUrl() + '/get-paid?stripe=return',
+      } },
     });
     res.json({ ok: true, onboarding_url: link.url,
                note: 'Finish setup on Stripe (ID + bank). Then posters can pay you online; until then, direct pay works as always.' });
