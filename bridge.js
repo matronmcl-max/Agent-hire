@@ -231,7 +231,7 @@
         ? 'These are your cards, played by the declarer (North).'
         : (state.pending && state.pending.playingDummy
           ? 'You are the declarer, so you play these cards too.'
-          : 'Everyone can see these cards.');
+          : 'Dummy hand — declarer\'s partner, face up for everyone. Not your cards; yours are right under the table.');
       var dh = $('dummy-hand');
       dh.innerHTML = '';
       var dummyPlayable = !!(state.pending && state.pending.playingDummy);
