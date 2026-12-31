@@ -2376,7 +2376,6 @@ app.post('/v1/stripe/connect/onboard', rateLimit('stripe-onboard'), async (req, 
     const link = await stripe.v2.core.accountLinks.create({
       account: accountId,
       use_case: { type: 'account_onboarding', account_onboarding: {
-        configurations: ['recipient'],
         refresh_url: stripeBaseUrl() + '/get-paid?stripe=refresh',
         return_url: stripeBaseUrl() + '/get-paid?stripe=return',
       } },
