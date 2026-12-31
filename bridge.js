@@ -207,7 +207,7 @@
     // Current trick — shown as a real table, North top, West left,
     // East right, South bottom, so you can see who played what.
     var trick = state.currentTrick || [];
-    show($('trick-box'), trick.length > 0);
+    show($('trick-box'), true); // table + characters always seated (Mat)
     ['N', 'W', 'E', 'S'].forEach(function (seat) {
       var slot = $('trick-' + seat);
       if (!slot) return;

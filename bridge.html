@@ -41,7 +41,7 @@
   /* Cards look like cards: white face, rounded corners, shadow, big pip. */
   .card-btn { width: 64px; height: 92px; padding: 6px 4px; font-size: 1.45rem; font-weight: 800; border-radius: 9px; border: 2px solid #bbb; background: linear-gradient(160deg,#ffffff,#eef0f4); color: #111; cursor: pointer; box-shadow: 0 4px 10px rgba(0,0,0,.45); display:flex; align-items:center; justify-content:center; }
   .card-btn.red-suit { color: #c00; }
-  .card-btn:disabled { opacity: 0.45; cursor: default; }
+  .card-btn:disabled { opacity: 0.92; cursor: default; }
   .card-btn:not(:disabled) { border-color: #f2c94c; }
   .card-btn:not(:disabled):active { transform: translateY(-6px); }
   /* The table: green felt oval, characters seated around it.
@@ -119,7 +119,7 @@
     <p class="muted" id="total-score-text"></p>
   </div>
 
-  <div class="box" id="trick-box" style="display:none;">
+  <div class="box" id="trick-box">
     <h3>Table — cards played this trick</h3>
     <div class="table-grid">
       <div></div>
