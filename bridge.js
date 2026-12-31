@@ -330,5 +330,6 @@
   }
 
   $('new-hand').addEventListener('click', newHand);
+  $('restart-btn').addEventListener('click', newHand); // Mat: restart always available
   resumeOrNew();
 })();
