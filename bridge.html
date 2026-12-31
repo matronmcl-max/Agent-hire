@@ -38,17 +38,21 @@
   .bid-btn:not(:disabled) { background: var(--blue); color: #fff; }
   /* Cards: big, tappable, white like real cards. */
   .hand { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-  .card-btn { min-width: 56px; padding: 14px 10px; font-size: 1.25rem; font-weight: 700; border-radius: 10px; border: 2px solid var(--border); background: #fff; color: #111; cursor: pointer; }
+  /* Cards look like cards: white face, rounded corners, shadow, big pip. */
+  .card-btn { width: 64px; height: 92px; padding: 6px 4px; font-size: 1.45rem; font-weight: 800; border-radius: 9px; border: 2px solid #bbb; background: linear-gradient(160deg,#ffffff,#eef0f4); color: #111; cursor: pointer; box-shadow: 0 4px 10px rgba(0,0,0,.45); display:flex; align-items:center; justify-content:center; }
   .card-btn.red-suit { color: #c00; }
-  .card-btn:disabled { opacity: 0.35; cursor: default; background: #ddd; }
-  .card-btn:not(:disabled):hover { border-color: var(--blue); }
-  /* The table: North top, West left, East right, South bottom — like sitting at a real table. */
-  .table-grid { display: grid; grid-template-columns: 1fr 1.4fr 1fr; gap: 8px; margin-top: 12px; text-align: center; }
-  .table-slot { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 12px 6px; min-height: 78px; }
-  .table-slot .seat { font-size: 0.85rem; color: var(--muted); }
-  .table-slot .played { font-size: 1.7rem; font-weight: 700; display: block; margin-top: 4px; }
-  .table-slot .played.red-suit { color: #f85149; }
-  .table-center { display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 0.9rem; }
+  .card-btn:disabled { opacity: 0.45; cursor: default; }
+  .card-btn:not(:disabled) { border-color: #f2c94c; }
+  .card-btn:not(:disabled):active { transform: translateY(-6px); }
+  /* The table: green felt oval, characters seated around it.
+     Stella North (partner), Wes West, Primm East, you South. */
+  .table-grid { display: grid; grid-template-columns: 1fr 1.3fr 1fr; gap: 6px; margin-top: 12px; text-align: center; background: radial-gradient(ellipse at center, #1e6b3a 0%, #14532a 70%, #0d3d1e 100%); border: 10px solid #5b3a1e; border-radius: 90px; padding: 18px 10px; box-shadow: inset 0 0 40px rgba(0,0,0,.55), 0 10px 24px rgba(0,0,0,.5); }
+  .table-slot { padding: 4px 2px; min-height: 96px; }
+  .table-slot .face { width: 58px; height: 58px; object-fit: cover; border-radius: 50%; border: 3px solid #f2c94c; display:block; margin: 0 auto 2px; box-shadow: 0 4px 10px rgba(0,0,0,.5); }
+  .table-slot .seat { font-size: 0.8rem; color: #ffe9a8; font-weight: 700; display:block; text-shadow: 0 1px 3px #000; }
+  .table-slot .played { font-size: 1.5rem; font-weight: 800; display: flex; align-items:center; justify-content:center; margin: 4px auto 0; width: 52px; height: 74px; background: linear-gradient(160deg,#ffffff,#eef0f4); color:#111; border-radius: 8px; border: 2px solid #bbb; box-shadow: 0 4px 10px rgba(0,0,0,.5); }
+  .table-slot .played.red-suit { color: #c00; }
+  .table-center { display: flex; align-items: center; justify-content: center; color: #ffe9a8; font-size: 0.95rem; font-weight:700; text-shadow: 0 1px 3px #000; }
   table.auction { width: 100%; border-collapse: collapse; margin-top: 8px; }
   table.auction th, table.auction td { padding: 6px; text-align: center; border-bottom: 1px solid var(--border); }
   #status { min-height: 1.6em; }
@@ -119,13 +123,13 @@
     <h3>Table — cards played this trick</h3>
     <div class="table-grid">
       <div></div>
-      <div class="table-slot" id="trick-N"><span class="seat">North (partner)</span><span class="played">—</span></div>
+      <div class="table-slot" id="trick-N"><img class="face" src="/images/stella-hybrid.webp" alt="Steady Stella"><span class="seat">Stella · North (partner)</span><span class="played">—</span></div>
       <div></div>
-      <div class="table-slot" id="trick-W"><span class="seat">West</span><span class="played">—</span></div>
+      <div class="table-slot" id="trick-W"><img class="face" src="/images/wes-hybrid.webp" alt="Wild Wes"><span class="seat">Wes · West</span><span class="played">—</span></div>
       <div class="table-center">Cards on the table</div>
-      <div class="table-slot" id="trick-E"><span class="seat">East</span><span class="played">—</span></div>
+      <div class="table-slot" id="trick-E"><img class="face" src="/images/primm-hybrid.webp" alt="Professor Primm"><span class="seat">Primm · East</span><span class="played">—</span></div>
       <div></div>
-      <div class="table-slot" id="trick-S"><span class="seat">South (you)</span><span class="played">—</span></div>
+      <div class="table-slot" id="trick-S"><span class="seat" style="font-size:1rem;">🃏 You · South</span><span class="played">—</span></div>
       <div></div>
     </div>
   </div>
