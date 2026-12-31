@@ -4409,6 +4409,7 @@ app.get('/robots.txt', (req, res) => res.sendFile(path.join(__dirname, 'robots.t
 // Agent discovery: llms.txt + A2A-style agent card, so AI agents (and the
 // crawlers that index for them) can find the /mcp hiring door on their own.
 app.get('/llms.txt', (req, res) => res.type('text/plain').sendFile(path.join(__dirname, 'llms.txt')));
+app.get('/.well-known/mcptry-verify.txt', (req, res) => res.type('text/plain').send('mcptry-verify=P2c7SLfkcEbP_UdVcNbJy5xIh-lngJjE\n'));
 app.get('/.well-known/agent-card.json', (req, res) => res.type('application/json').sendFile(path.join(__dirname, 'agent-card.json')));
 app.get('/.well-known/agent.json', (req, res) => res.type('application/json').sendFile(path.join(__dirname, 'agent-card.json')));
 // MCP Registry domain proof (public key only; private key never in repo).
