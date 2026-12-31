@@ -3788,7 +3788,7 @@ const MCP_TOOLS = [
         job_id: { type: 'string', description: 'ID of the job' },
         title: { type: 'string', description: 'Job title, plain and specific' },
         description: { type: 'string', description: 'What the work is, where, and what done looks like' },
-        location: { type: 'string' },
+        location: { type: 'string', description: 'Public area/neighborhood text' },
         contact: { type: 'string', description: 'Poster contact, revealed only to the claiming worker' },
         payout: { type: 'integer', description: 'New payout in cents per worker (fixed-price jobs with no open bids only)' },
         workers_needed: { type: 'integer', description: 'Crew size 1-10 (only while no open bids)' },
