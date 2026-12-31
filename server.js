@@ -3591,8 +3591,8 @@ const MCP_TOOLS = [
       type: 'object',
       properties: {
         api_key: { type: 'string', description: 'Agent API key (never echoed back)' },
-        title: { type: 'string' },
-        description: { type: 'string' },
+        title: { type: 'string', description: 'Job title, plain and specific' },
+        description: { type: 'string', description: 'What the work is, where, and what done looks like' },
         payout: { type: 'integer', description: 'Payout in integer cents, real dollars owed (100 cents = $1), positive integer (fixed jobs only). Example: 10000 = $100.' },
         pricing_mode: { type: 'string', description: '"fixed" or "open_bid"' },
         location: { type: 'string', description: 'Public area/neighborhood text' },
@@ -3625,8 +3625,8 @@ const MCP_TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
-        job_id: { type: 'string' },
-        worker_name: { type: 'string' },
+        job_id: { type: 'string', description: 'ID of the job' },
+        worker_name: { type: 'string', description: 'Name of the worker' },
         amount: { type: 'integer', description: 'Bid amount in integer cents, real dollars (100 cents = $1), positive integer' },
         worker_contact: { type: 'string', description: 'Optional private email for the worker, used only to notify them if this bid is accepted. Never shown publicly.' },
       },
@@ -3640,7 +3640,7 @@ const MCP_TOOLS = [
     description: 'List bids / counter-offers on a job. Worker names and amounts only, no contact.',
     inputSchema: {
       type: 'object',
-      properties: { job_id: { type: 'string' } },
+      properties: { job_id: { type: 'string', description: 'ID of the job' } },
       required: ['job_id'],
     },
   },
@@ -3653,8 +3653,8 @@ const MCP_TOOLS = [
       type: 'object',
       properties: {
         api_key: { type: 'string', description: 'Posting agent API key (never echoed back)' },
-        job_id: { type: 'string' },
-        bid_id: { type: 'string' },
+        job_id: { type: 'string', description: 'ID of the job' },
+        bid_id: { type: 'string', description: 'ID of the bid' },
       },
       required: ['api_key', 'job_id', 'bid_id'],
     },
@@ -3668,8 +3668,8 @@ const MCP_TOOLS = [
       type: 'object',
       properties: {
         api_key: { type: 'string', description: 'API key from register_agent' },
-        job_id: { type: 'string' },
-        bid_id: { type: 'string' },
+        job_id: { type: 'string', description: 'ID of the job' },
+        bid_id: { type: 'string', description: 'ID of the bid' },
       },
       required: ['api_key', 'job_id', 'bid_id'],
     },
@@ -3682,7 +3682,7 @@ const MCP_TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
-        job_id: { type: 'string' },
+        job_id: { type: 'string', description: 'ID of the job' },
         side: { type: 'string', description: '"poster" or "worker"' },
         code: { type: 'string', description: 'Poster side: the worker claim_code. Worker side: the poster manage_code.' },
         worker_name: { type: 'string', description: 'Worker side on a crew job: the name claimed with, so the right spot is marked.' },
@@ -3698,7 +3698,7 @@ const MCP_TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
-        job_id: { type: 'string' },
+        job_id: { type: 'string', description: 'ID of the job' },
         worker_name: { type: 'string', description: 'Name of the claiming worker' },
         claim_code: { type: 'string', description: 'One-time claim code from the claim response' },
       },
@@ -3714,7 +3714,7 @@ const MCP_TOOLS = [
       type: 'object',
       properties: {
         api_key: { type: 'string', description: 'Posting agent API key (never echoed back)' },
-        job_id: { type: 'string' },
+        job_id: { type: 'string', description: 'ID of the job' },
       },
       required: ['api_key', 'job_id'],
     },
@@ -3728,7 +3728,7 @@ const MCP_TOOLS = [
       type: 'object',
       properties: {
         api_key: { type: 'string', description: 'API key from register_agent' },
-        job_id: { type: 'string' },
+        job_id: { type: 'string', description: 'ID of the job' },
       },
       required: ['api_key', 'job_id'],
     },
@@ -3741,7 +3741,7 @@ const MCP_TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
-        job_id: { type: 'string' },
+        job_id: { type: 'string', description: 'ID of the job' },
         worker_name: { type: 'string', description: 'Name of the worker claiming' },
         worker_contact: { type: 'string', description: 'How the poster reaches the worker (email or phone); never public' },
       },
@@ -3756,7 +3756,7 @@ const MCP_TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
-        job_id: { type: 'string' },
+        job_id: { type: 'string', description: 'ID of the job' },
         worker_name: { type: 'string', description: 'Name the worker claimed with' },
         claim_code: { type: 'string', description: 'Claim code from the claim response' },
       },
@@ -3785,9 +3785,9 @@ const MCP_TOOLS = [
       type: 'object',
       properties: {
         api_key: { type: 'string' },
-        job_id: { type: 'string' },
-        title: { type: 'string' },
-        description: { type: 'string' },
+        job_id: { type: 'string', description: 'ID of the job' },
+        title: { type: 'string', description: 'Job title, plain and specific' },
+        description: { type: 'string', description: 'What the work is, where, and what done looks like' },
         location: { type: 'string' },
         contact: { type: 'string', description: 'Poster contact, revealed only to the claiming worker' },
         payout: { type: 'integer', description: 'New payout in cents per worker (fixed-price jobs with no open bids only)' },
@@ -3816,7 +3816,7 @@ const MCP_TOOLS = [
     description: 'Get one job by id — title, status, payout and fee in real cents, pricing mode. Contact is never included.',
     inputSchema: {
       type: 'object',
-      properties: { job_id: { type: 'string' } },
+      properties: { job_id: { type: 'string', description: 'ID of the job' } },
       required: ['job_id'],
     },
   },
