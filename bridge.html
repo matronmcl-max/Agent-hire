@@ -86,13 +86,10 @@
 <div class="wrap">
   <header>
     <h1>Bridge at Dot<span class="gold">To</span>Dot<span class="gold">Dollars</span></h1>
-    <p class="muted narrow">You play as <strong style="color:var(--fg);">South</strong>. North is your partner. East and West are the other team. All three are robots.</p>
-    <p class="muted narrow">No time limit — take as long as you want on a move. If you leave and come back, your hand picks up where you left it.</p>
   <div style="display:flex;gap:10px;justify-content:center;margin:16px 0 4px;">
     <a href="/bridge" style="flex:1;max-width:260px;text-align:center;padding:16px;border-radius:12px;font-weight:800;font-size:1.1rem;text-decoration:none;border:2px solid #f2c94c;background:#f2c94c;color:#241033;">▶ Play normal</a>
     <a href="/bridge-trainer" style="flex:1;max-width:260px;text-align:center;padding:16px;border-radius:12px;font-weight:800;font-size:1.1rem;text-decoration:none;border:2px solid #f2c94c;background:#3a1d5a;color:#e6edf3;">🎓 Play training</a>
   </div>
-  <p style="text-align:center;opacity:.85;margin:6px 0 0;">Normal = full game vs robots. Training = short hands with lessons.</p>
     <p class="center" style="margin-top:12px;"><a href="/">← Back to the homepage</a></p>
   </header>
 
@@ -141,7 +138,6 @@
 
   <div class="box" id="history-box" style="display:none;">
     <h3>Tricks you pulled so far</h3>
-    <p class="muted">Every finished trick, in order — so you can see what your team won, not just the trick on the table right now.</p>
     <div id="history-list" style="margin-top:8px;"></div>
   </div>
 
@@ -151,13 +147,10 @@
       <thead><tr><th>North</th><th>East</th><th>South (you)</th><th>West</th></tr></thead>
       <tbody id="auction-body"></tbody>
     </table>
-    <p class="muted" style="margin-top:8px;">Bidding in plain words: each bid says how many tricks over six your team thinks it will win. Three passes in a row sets the contract.</p>
-    <p style="margin-top:8px;"><strong>Our system, North–South:</strong> after your 1♥ opening, when nobody has butted in, North's No Trump means “raise hearts” — raise hearts one level. North passing instead means “stay at 1♥.”</p>
   </div>
 
   <div class="box" id="bid-box" style="display:none;">
     <h3>Your bid</h3>
-    <p class="muted">Tap a bid. Only bids that are allowed right now can be tapped.</p>
     <div class="bid-grid" id="bid-grid"></div>
   </div>
 
@@ -172,10 +165,6 @@
     <button class="big-btn" id="new-hand">Deal a new hand</button>
   </div>
 
-  <div class="box">
-    <h3>How the robots play</h3>
-    <p class="muted">The robots use a simple beginner system for bidding and simple rules for card play — they play like beginners, not experts. That is on purpose for this first version: easy to learn against, and the game stays simple. Stronger robot play can come later. North plays your system with you: after your 1♥ opening, when nobody has butted in, North's No Trump asks you to raise hearts, and a pass means stay.</p>
-  </div>
 </div>
 <script src="/bridge.js"></script>
 <script>
