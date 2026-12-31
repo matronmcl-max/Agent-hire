@@ -52,7 +52,10 @@
   function cardButton(card, enabled, onClick) {
     var b = document.createElement('button');
     b.className = suitClass(card);
-    b.textContent = card.text;
+    var suit = card.text.slice(-1), rank = card.text.slice(0, -1);
+    b.innerHTML = '<span class="corner">' + rank + '<br>' + suit + '</span>' +
+      '<span class="pip">' + (rank === 'A' ? suit : rank + suit) + '</span>' +
+      '<span class="corner br">' + rank + '<br>' + suit + '</span>';
     b.disabled = !enabled;
     if (enabled) b.addEventListener('click', onClick);
     return b;
@@ -215,7 +218,9 @@
       var p = null;
       trick.forEach(function (t) { if (t.by === seat) p = t; });
       if (played) {
-        played.textContent = p ? p.text : '—';
+        if (p) { var ps = p.text.slice(-1), pr = p.text.slice(0, -1);
+          played.innerHTML = '<span class="corner">' + pr + '<br>' + ps + '</span><span class="pip">' + (pr === 'A' ? ps : pr + ps) + '</span><span class="corner br">' + pr + '<br>' + ps + '</span>';
+        } else { played.textContent = '—'; }
         played.className = 'played' + ((p && (p.text.indexOf('♥') >= 0 || p.text.indexOf('♦') >= 0)) ? ' red-suit' : '');
       }
     });

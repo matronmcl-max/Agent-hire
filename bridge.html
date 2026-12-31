@@ -39,7 +39,10 @@
   /* Cards: big, tappable, white like real cards. */
   .hand { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
   /* Cards look like cards: white face, rounded corners, shadow, big pip. */
-  .card-btn { width: 64px; height: 92px; padding: 6px 4px; font-size: 1.45rem; font-weight: 800; border-radius: 9px; border: 2px solid #bbb; background: linear-gradient(160deg,#ffffff,#eef0f4); color: #111; cursor: pointer; box-shadow: 0 4px 10px rgba(0,0,0,.45); display:flex; align-items:center; justify-content:center; }
+  .card-btn { position:relative; width: 66px; height: 96px; padding:0; font-weight: 800; border-radius: 9px; border: 2px solid #999; background: linear-gradient(160deg,#ffffff,#e8eaf0); color: #111; cursor: pointer; box-shadow: 0 5px 12px rgba(0,0,0,.5); }
+  .card-btn .corner { position:absolute; top:3px; left:5px; font-size:.95rem; line-height:1.05; text-align:center; }
+  .card-btn .corner.br { top:auto; left:auto; bottom:3px; right:5px; transform:rotate(180deg); }
+  .card-btn .pip { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:2.1rem; }
   .card-btn.red-suit { color: #c00; }
   .card-btn:disabled { opacity: 0.92; cursor: default; }
   .card-btn:not(:disabled) { border-color: #f2c94c; }
@@ -92,16 +95,6 @@
   <p style="text-align:center;opacity:.85;margin:6px 0 0;">Normal = full game vs robots. Training = short hands with lessons.</p>
     <p class="center" style="margin-top:12px;"><a href="/">← Back to the homepage</a></p>
   </header>
-
-  <div class="box" style="padding:0;overflow:hidden;">
-    <img src="/images/cardroom.webp" alt="The commons card room" style="width:100%;display:block;">
-    <div style="display:flex;gap:8px;padding:12px;flex-wrap:wrap;">
-      <div style="flex:1;min-width:100px;text-align:center;"><img src="/images/wes-hybrid.webp" alt="Wild Wes" style="width:100%;border-radius:12px;border:2px solid #f2c94c;"><strong>Wild Wes</strong><br><span class="muted">West · opponent · bids brave, bluffs bigger</span></div>
-      <div style="flex:1;min-width:100px;text-align:center;"><img src="/images/stella-hybrid.webp" alt="Steady Stella" style="width:100%;border-radius:12px;border:2px solid #f2c94c;"><strong>Steady Stella</strong><br><span class="muted">North · your partner · counts everything</span></div>
-      <div style="flex:1;min-width:100px;text-align:center;"><img src="/images/primm-hybrid.webp" alt="Professor Primm" style="width:100%;border-radius:12px;border:2px solid #f2c94c;"><strong>Professor Primm</strong><br><span class="muted">East · opponent · by the book, always</span></div>
-    </div>
-    <p style="padding:0 16px 14px;" class="muted">Story mode lives in <a href="/bridge-trainer">Play training</a> — chapters, lessons, and these three talking you through every hand. Normal play is the straight game against them.</p>
-  </div>
 
   <div class="box">
     <p id="status" class="center">Dealing a hand…</p>
