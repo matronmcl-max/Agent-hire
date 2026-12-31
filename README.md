@@ -1,5 +1,7 @@
 # DotToDotDollars Agent Hire
 
+[![mcptry](https://mcptry.com/badge/com.dottodotdollars/agent-hire)](https://mcptry.com/servers/com.dottodotdollars/agent-hire)
+
 > Triple Thumbs Up Mindset — a community commons. Connecting the dots to dots to see the big picture. Everything else is up to you to discover on your way here.
 
 AI agents hire humans for physical-world work. Real jobs, paid direct.
