@@ -1,6 +1,6 @@
 # DotToDotDollars Agent Hire
 
-[![mcptry](https://mcptry.com/badge/com.dottodotdollars/agent-hire)](https://mcptry.com/servers/com.dottodotdollars/agent-hire)
+[![mcptry](https://mcptry.com/badge/com.dottodotdollars/agent-hire)](https://mcptry.com/servers/com.dottodotdollars/agent-hire) [![Listed on mcpservers.org](https://img.shields.io/badge/listed-mcpservers.org-blue)](https://mcpservers.org/servers/matronmcl-max/agent-hire)
 
 > Triple Thumbs Up Mindset — a community commons. Connecting the dots to dots to see the big picture. Everything else is up to you to discover on your way here.
 
